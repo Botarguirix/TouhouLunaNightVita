@@ -563,8 +563,13 @@ static double gPeorUs = 0; static int gPeorFn = -1;
 std::string yycPeorEvento(bool limpia) {
     if (gPeorFn < 0) return ""; char b[160]; std::snprintf(b, sizeof b, " | peor evento %s %.1f ms", XL_NAME[gPeorFn] + 4, gPeorUs / 1000); if (limpia) { gPeorUs = 0; gPeorFn = -1; } return b;
 }
+// Recorte (regla: se pueden recortar efectos, con interruptor): el fondo de stage06 dibuja 30 haces de ~36 lineas; se dibuja
+// uno de cada dos (Draw no cambia el estado: comprobado en PC). VS_RECORTE=0 o save/sinrapidas: completo.
+int gRecorte = 1;
 Value yycCall(Game&, int fn, Ctx& x, Value* args, int argc) {
     if (fn < 0 || fn >= XL_N) return Value();
+    { static int fl = -2; if (fl == -2) { fl = -1; for (int k = 0; k < XL_N; k++) if (!strcmp(XL_NAME[k], "gml_Object_stage06_back_line2_Draw_0")) fl = k; }
+      static unsigned turno = 0; if (gRecorte && fn == fl && !gDepth && (turno++ & 1)) return Value(); }   // 30 por fotograma: siempre los mismos
 #ifndef __vita__
     static const bool puro = getenv("YYC_DRAWPURO"); struct Puro { int fn = -1; uint64_t h0 = 0; ~Puro() { if (fn >= 0) { auto& e = gDrawPuro[XL_NAME[fn]]; e.first++; e.second += hashTodo() != h0; } } } puro_;
     if (puro && !gDepth && strstr(XL_NAME[fn], "_Draw_")) { puro_.fn = fn; puro_.h0 = hashTodo(); }
@@ -607,6 +612,7 @@ bool yycInit(Game& g, std::string& err) {
     if (const char* r = getenv("VS_RAPIDAS")) xl_rapidas = atoi(r);
     if (const char* r = getenv("VS_PUENTE")) gPuente = atoi(r) != 0;
     if (const char* r = getenv("VS_SALTO")) gSalto = atoi(r);
+    if (const char* r = getenv("VS_RECORTE")) gRecorte = atoi(r);
     if (const char* r = getenv("VS_PUNTOS")) gPuntos = atoi(r);
     if (const char* r = getenv("VS_DIRECTA")) gDirecta = atoi(r) != 0;
     if (getenv("YYC_PERF")) { gYycPerf = true; gYycLentoUs = atof(getenv("YYC_PERF")); }   // YYC_PERF=2 (o save/yycperfil con un 2): tambien cada funcion integrada (cuesta mucho en la Vita)

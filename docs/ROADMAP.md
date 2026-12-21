@@ -10,8 +10,8 @@ Todas las medidas son a 444 MHz de CPU y 222 MHz de GPU.
 
 - ✅ Menús, partida nueva, introducción, diálogos, caminar y cuestas.
 - ✅ **Bloqueo principal resuelto:** la entrada a stage02 ya no se cae. El recorrido stage00 → stage02 terminó entero (77 puntos).
-- ✅ **stage00 a stage05 van a 60 en sus 139 puntos** (sin perfilador, instalaciones 38 a 40).
-- 🔶 **stage06 no llega:** 52 pasos/s en toda la sala, por el fondo (1.18).
+- ✅ **Las siete zonas van a 60: 156 de 156 puntos**; stage00 a stage05 (sin perfilador, instalaciones 38 a 40).
+- ✅ **stage06 llega a 60** en sus 17 puntos con el fondo recortado (1.18).
 - 🟡 En PC se recorren los 156 puntos sin caídas ni carteles que paren el juego.
 
 ## Qué falta
@@ -91,7 +91,7 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 | 1.15 | Quitar los tirones sueltos de 25 a 51 ms en la lógica (`[tiron]`) | ✅ | Instalación 33: de 9 a 0 en el recorrido. Era mirar en la tarjeta si existía cada sonido la primera vez que sonaba; ahora se lista la carpeta al arrancar (62 ms, `audio::existe`; se apaga con `save/sinrapidas` o `VS_SONIDOVIEJO=1`). `[tiron]` dice ya cuánto fue audio y, con el perfilador, el peor evento |
 | 1.16 | Quitar los fotogramas largos sueltos en mitad del juego | ✅ | Instalación 38: ninguno de más de 20 ms en los 42 puntos (antes 78, 50 y 45). Texturas: el hilo cargador escribe los bloques en la GPU (`reservaDxt`/`gCopiaHilo` en `gfx.cpp`; 20 páginas releídas en la Vita, 0 bloques distintos; las 5 páginas no cuadradas siguen igual). stage02: el salto de dibujo solo actúa si el juego va atrasado (`gSaltaSiTarde` en `main_vita.cpp`; esperaba 17 a 36 ms de más). `save/sinrapidas` apaga ambos. `[largo]` desglosa cada fotograma de más de 30 ms |
 | 1.17 | Parón de unos 470 ms, todo en el dibujo, sin cargar texturas ni compilar shaders | ⬜ | Visto dos veces en 5 recorridos (instalaciones 36 a 40): stage02 6800,991 (37) y stage06 2000,671 (40). Causa desconocida; falta descartar que lo provoquen las consultas del agente de pruebas cada 55 s |
-| 1.18 | Fondo de stage06: `stage06_back_line2` y `stage06_back_line` (30 y 30 objetos) | 🔶 | ~1080 `draw_line` por fotograma. Hecho: `draw_line` directo al dibujo (`kd 13` en `yyc.cpp`, se apaga con `save/sinrapidas`; PC idéntico): Draw del fondo de 9,7 a 8,4 ms, la sala de 49 a 52 pasos/s (instalaciones 41 a 43). Queda: el resto del Draw (8,4 ms) y su Step (4,4 ms) son el propio código del fondo |
+| 1.18 | Fondo de stage06: `stage06_back_line2` y `stage06_back_line` (30 y 30 objetos) | ✅ | `draw_line` directo (49 → 52) y **recorte**: se dibuja uno de cada dos haces de `stage06_back_line2` (1080 → 540 líneas; `gRecorte` en `yyc.cpp`, `VS_RECORTE=0` o `save/sinrapidas` lo apagan). Instalación 44: 17 de 17 a 60, lógica 7,2 + dibujo 8,9 ms (margen justo: ~16 ms de 16,7). En PC solo cambian las 15 piezas del fondo no dibujadas; ningún otro objeto |
 | 1.19 | Pasos de lógica sueltos de 29 a 52 ms (instalaciones 39 y 40) | ✅ | No son del juego: los cuatro caen en el fotograma siguiente al salto del recorrido a otro punto |
 | 1.12 | Primer jefe: PC y luego Vita | ⬜ | Fotogramas perdidos y peor fotograma |
 
@@ -134,7 +134,7 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 
 ## Próximos pasos
 
-1. El fondo de stage06 (1.18), la única zona por debajo de 60.
+1. Jefes, parada del tiempo y una partida jugada de verdad.
 2. El parón suelto de 470 ms (1.17). El coste directo del humo sigue sin medir.
 3. Parada del tiempo y primer jefe.
 
@@ -164,6 +164,7 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 13-12 | Intento de conexión con la .63: emparejamiento sin completar | – |
 | 21-12 | Framebuffers por tamaño y superficies huérfanas liberadas; stage02 sin caída | ✅ |
 | 21-12 | Consola asignada: la de Carrion (antes, la .63) | – |
+| 21-12 | Recorte del fondo de stage06: 17 de 17 a 60 pasos/s | ✅ medido |
 | 21-12 | draw_line directo: stage06 de 49 a 52 pasos/s | ✅ medido |
 | 21-12 | Los 156 puntos medidos sin perfilador: 139 a 60 pasos/s; los 17 de stage06, de 44 a 49 | ✅ medido |
 | 21-12 | Texturas copiadas en segundo plano y salto de dibujo solo si va atrasado: peor fotograma del recorrido de 78 a 20 ms | ✅ medido |

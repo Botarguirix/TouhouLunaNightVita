@@ -11,7 +11,7 @@ Port personal en desarrollo. Usa los archivos de tu propia copia legal de Steam 
 
 - Menús, partida nueva, introducción, diálogos y las siete zonas (stage00 a stage06) funcionan en el recorrido de prueba.
 - stage00 a stage05: **60 pasos/s en los 139 puntos medidos**, sin perfilador, tal como se juega.
-- stage06: 52 pasos/s, por el fondo animado (en curso).
+- stage06: 60 pasos/s en sus 17 puntos, con el fondo animado recortado a la mitad de líneas (`VS_RECORTE=0` o `save/sinrapidas` lo dejan completo).
 - Sin probar aún: jefes, parada del tiempo y una partida jugada de verdad.
 
 ## Cómo está hecho
@@ -39,4 +39,4 @@ Si se regenera `work/mixta/gen` con `xlpe.py`, ejecutar después `python tools/m
 
 ## Interruptores
 
-Todos los atajos de velocidad se apagan a la vez con un archivo `save/sinrapidas` (en la Vita, `ux0:data/lunanights/save`). En PC, por separado: `VS_PUENTE`, `VS_PUNTOS`, `VS_SALTO` (`=0` apaga, `=2` comprueba contra el camino de siempre) y `VS_SONIDOVIEJO=1`.
+Todos los atajos de velocidad se apagan a la vez con un archivo `save/sinrapidas` (en la Vita, `ux0:data/lunanights/save`). En PC, por separado: `VS_PUENTE`, `VS_PUNTOS`, `VS_SALTO`, `VS_RECORTE` (`=0` apaga, `=2` comprueba contra el camino de siempre) y `VS_SONIDOVIEJO=1`.
