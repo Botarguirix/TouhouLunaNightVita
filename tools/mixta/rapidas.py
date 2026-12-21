@@ -1,0 +1,18 @@
+"""Engancha los atajos de motor/src/xl_rapidas.h en work/mixta/gen (repetible; ejecutar tras regenerar con xlpe.py)."""
+import re, glob
+# 491ab0 (doble + RValue) no se engancha: esta en xl_008.c (4,5 MB, casi 8 minutos de compilacion; compila bien) y se usa poco
+F = '4058d0 404790 404a40 4053d0 404fa0 405520 4056d0 405310 404e90 404f00 404ba0 404cb0 404b00 404c40 404df0 404d50 40b930 424ec0 40b9a0 413ed0 40d660 788b40 482610 412b60 412d10 41a8e0'.split()
+SIN_FL = ('404df0', '404d50', '41a8e0', '788b40', '482610', '491ab0')   # el original deja sin iniciar el campo +8 del resultado
+hechas = set()
+for p in sorted(glob.glob('work/mixta/gen/xl_*.c')):
+    s = o = open(p, encoding='utf8', newline='').read()
+    for f in F:
+        a = f'void F_{f}(CPU *c) {{'
+        if a not in s: continue
+        hechas.add(f)
+        if a + ' XL_RAPIDA' not in s: s = s.replace(a, f"{a} XL_RAPIDA({f}, {int(f in SIN_FL)});")
+    if 'void F_401000(CPU *c) {' in s and 'xl_colsalta' not in s:   # TestCollision: principio de cada vuelta del bucle de tipos
+        assert s.count('L4014cc:;') == 1; s = s.replace('L4014cc:;', 'L4014cc:; xl_colsalta(esp + 0x458u, esp + 0x468u, esp + 0x488u, esp + 0x478u, LD32(ebp + 8u));')
+    if s != o and 'xl_rapidas.h' not in s: s = re.sub(r'(#include "[^"]+"\r?\n)', r'\1#include "xl_rapidas.h"\n', s, count=1)
+    if s != o: open(p, 'w', encoding='utf8', newline='').write(s); print('enganchado', p)
+assert hechas == set(F), set(F) - hechas

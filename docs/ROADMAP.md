@@ -1,0 +1,178 @@
+# Touhou Luna Nights PS Vita · ROADMAP
+
+Actualizado: 21-12-2026. Última build y últimas medidas en la Vita: 21-12-2026.
+Cómo funciona: [PUENTE_YYC.md](../PUENTE_YYC.md) · Viabilidad: [VIABILIDAD_LUNA_NIGHTS.md](../VIABILIDAD_LUNA_NIGHTS.md) · Reglas y lecciones comunes: `D:\Proyectos\_VitaComun` (01 arranque, 05 rendimiento, 09 errores, 12 Momodora).
+
+**Leyenda:** ✅ visto en la Vita · 🟡 hecho sin verificar en la Vita · 🔶 en curso · ⬜ sin empezar · ⏸️ aparcado · ⚠️ estimación o hipótesis.
+Todas las medidas son a 444 MHz de CPU y 222 MHz de GPU.
+
+## Dónde estamos
+
+- ✅ Menús, partida nueva, introducción, diálogos, caminar y cuestas.
+- ✅ **Bloqueo principal resuelto:** la entrada a stage02 ya no se cae. El recorrido stage00 → stage02 terminó entero (77 puntos).
+- ✅ **stage00 a stage05 van a 60 en sus 139 puntos** (sin perfilador, instalaciones 38 a 40).
+- 🔶 **stage06 no llega:** 52 pasos/s en toda la sala, por el fondo (1.18).
+- 🟡 En PC se recorren los 156 puntos sin caídas ni carteles que paren el juego.
+
+## Qué falta
+
+| Lo puede hacer la IA | Solo el usuario | Abierto |
+|---|---|---|
+| Abaratar jugador, lluvia y chispas (1.5) y, si no basta, recortes (1.6) | Avisar cuando la .75 esté libre | Por qué el modo invencible dejó morir a Sakuya una vez (instalación 21) |
+| Enemigos caros de stage02 (1.14) | Oír la música | Qué shaders y siluetas se notan al faltar |
+| Efectos que faltan, parada del tiempo y jefes, primero en PC | Jugar y avisar en lista numerada | Coste con jefes y combate real |
+| Repetir el recorrido en la Vita con consola reservada | Subir relojes, si quiere (más calor y desgaste) | |
+
+## Medidas del recorrido (21-12, PCH-1101)
+
+El jugador se coloca en cada punto durante 241 fotogramas. No es una partida jugada. Una sola pasada por medida, con teclas al azar.
+
+| Escenario | Instalación | Puntos medidos | ≥ 58 pasos/s | Sin fotogramas perdidos | Peor punto | Lógica + dibujo (media) |
+|---|---|---|---|---|---|---|
+| stage00, sin atajos | 21 | 28 de 28 | 18 | 5 | 32 pasos/s | 11,1 + 6,3 ms |
+| stage00, con atajos | 24 | 28 de 28 | **22** | 9 | **35 pasos/s** | 10,6 + 6,0 ms |
+| stage00, atajos y puente rápido | 26 | 28 de 28 | **23** | 15 | **45 pasos/s** | 8,9 + 5,7 ms |
+| stage00, además tablas de variables | 27 | 28 de 28 | **24** | 14 | **47 pasos/s** | 8,8 + 5,5 ms |
+| stage00, **sin perfilador** (como se juega) | 29 | 28 de 28 | **27** | 23 | **54 pasos/s** | 6,1 + 3,8 ms |
+| stage00, sin perfilador, consultas de choque directas | 31 | 28 de 28 | **27** | – | **55 pasos/s** | 5,7 + 3,9 ms |
+| stage00, sin perfilador, salto de tipos vacíos | 34 | 28 de 28 | **28** | – | **60 pasos/s** | 5,4 + 3,8 ms |
+| stage01, sin atajos | 20 | 23 de 23 | 23 | 15 | 60 pasos/s | 5,7 + 4,8 ms |
+| stage02, primera mitad, sin atajos | 20 | 13 | 12 | 5 | 49 pasos/s | 7,5 + 4,7 ms |
+| stage02, últimos 14, sin atajos | 21 | 14 | 8 | 7 | 36 pasos/s | 8,8 + 6,1 ms |
+| stage02, últimos 14, con atajos | 24 | 14 | **9** | 7 | **37 pasos/s** | 8,2 + 6,0 ms |
+| stage02, últimos 14, atajos y puente rápido | 26 | 14 | **12** | 7 | **43 pasos/s** | 7,5 + 4,8 ms |
+| stage02, últimos 14, además tablas de variables | 27 | 14 | **13** | 7 | **43 pasos/s** | 6,7 + 4,6 ms |
+| stage02, últimos 14, **sin perfilador** | 29 | 14 | **13** | 7 | **51 pasos/s** | 5,6 + 3,6 ms |
+| stage02, últimos 14, sin perfilador, consultas de choque directas | 31 | 14 | **14** | – | **59 pasos/s** | 4,7 + 3,8 ms |
+| stage01, sin perfilador | 39 | 23 de 23 | **23** | 23 | **60 pasos/s** | 3,3 + 3,4 ms |
+| stage02, primeros 12, sin perfilador | 39 | 12 | **12** | 12 | **60 pasos/s** | 4,1 + 3,4 ms |
+| stage03, sin perfilador | 39 | 22 de 22 | **22** | 19 | **60 pasos/s** | 4,3 + 3,9 ms |
+| stage04, sin perfilador | 40 | 27 de 27 | **27** | 25 | **60 pasos/s** | 3,9 + 3,1 ms |
+| stage05, sin perfilador | 40 | 13 de 13 | **13** | 12 | **60 pasos/s** | 3,6 + 3,2 ms |
+| stage06, sin perfilador | 40 | 17 de 17 (todos equivalen al mismo: solo pesa el fondo) | **0** | 0 | **44 pasos/s** (el resto, 48 y 49) | 7,2 + 13,2 ms |
+
+**Ojo al comparar:** hasta la instalación 28, las medidas de stage00 y de los últimos 14 puntos de stage02 llevan el perfilador encendido con un reloj de 7,2 µs por lectura, que añadía ~3 ms por fotograma en los puntos lentos. Son peores que la realidad. Desde la 29 el reloj cuesta 0,8 µs (`motor/src/reloj.h`) y la velocidad se mide sin perfilador (`PERFIL=no bash tools/prueba_vita.sh <n>`); el reparto de costes, con él (`TOUR=work/save_vita_corta`, línea `[fases]`).
+Motor fuera de los eventos en los dos peores puntos (instalación 30): escenario 0,8 ms, objetos simples 0,5 a 0,6, retirar muertos 0,3, inicio y fin de paso 0,45.
+El agua en stage00 4880,2207 pasó de 11,7 ms (original) a 9,3 (atajos), 5,7 (puente rápido) y 4,9 (tablas de variables).
+Qué pesa en los puntos lentos (instalación 27): agua 4,7 a 4,9 ms en los dos peores de stage00; `player_Step_0` 1,8 a 2,9 ms; humo `tracing_smoke` 4 ms; lluvia 1 a 1,8 ms; chispas `warp_hinoko` 1,5 ms (3,5 en 2960,2047); en stage02, `NSenemy_0_41` 9,7 ms y `NSenemy_0_44` 3,9 ms.
+Las tablas dieron en la Vita ~1 ms en los dos peores puntos, menos de lo que apuntaba PC (−20 % de lógica).
+
+En la instalación 21, Sakuya murió cerca de stage02 4880,1375: ese punto no sirve como "antes". Las instalaciones 22 y 23 no midieron nada (los archivos de prueba no llegaron a la consola).
+
+Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaciones 24 a 31).
+
+## Fases
+
+### Fase 0 · Viabilidad ✅ (08 y 09-12)
+
+- ✅ Las 2298 funciones del juego traducidas; el mismo programa corre en PC y Vita.
+- ✅ Traducción más barata: lógica −25 a −30 %.
+- ✅ La música carga sin errores. Falta oírla.
+
+### Fase 1 · Primer escenario completo en la Vita 🔶
+
+**Hecha cuando:** de partida nueva a vencer al primer jefe en la Vita, a 60 pasos/s, sin errores en el registro, con la parada del tiempo funcionando y la música oída por el usuario.
+
+| # | Tarea | Estado | Nota |
+|---|---|---|---|
+| 1.1 | Contar superficies vivas y framebuffers creados durante el recorrido | ✅ | En la Vita, 7 framebuffers de stage00 a stage02. En PC, antes 80 y ahora 7. Línea `[superficies]` en el registro |
+| 1.2 | Arreglar la caída al entrar en stage02 | ✅ | Un framebuffer real por tamaño y liberar las superficies cuyo creador ya no existe. Antes caía al entrar en los recorridos 12, 15, 18 y 19 |
+| 1.3 | Confirmar 1.2 en la Vita con el recorrido stage00 → stage02 | ✅ | 77 puntos, terminado sin caída ni avisos (`work/vita20.log`) |
+| 1.4 | Perfil de los puntos lentos de stage00 y stage02 | ✅ | Perfil propio por punto en el registro (`work/vita21.log`, `work/vita25.log`); `tools/resumen_recorrido.py` lo resume. Resultado arriba |
+| 1.5 | Abaratar los eventos más caros, con interruptor para comparar | 🔶 | Hecho ✅: salto de los tipos que no tocan en `TestCollision` (humo, jugador y enemigos; `xl_colsalta` en `yyc.cpp`, `VS_SALTO=0` o `save/sinrapidas` lo apagan; instalación 34: stage00 2000,1759 de 55 a 60, lógica de 10,5 a 8,1 ms; en PC 4.083.672 saltos comprobados, 0 distintos); atajos de 26 funciones auxiliares (`motor/src/xl_rapidas.h`) y puente juego-motor sin reservas de memoria (`gPuente` en `yyc.cpp`) y tablas de variables para leerlas sin llamar al motor (`gDirecta`; globales siempre, instancias desde los 30 fotogramas de vida, máximo 300). Se apagan con `save/sinrapidas`, o `VS_RAPIDAS=0`, `VS_PUENTE=0` y `VS_DIRECTA=0` en PC. Mismo estado e imágenes en los 156 puntos de PC. Falta: jugador, lluvia, chispas, humo y lo que queda del agua |
+| 1.6 | Recortes en stage00 si 1.5 no basta | ⬜ | Solo partículas, efectos y fondos |
+| 1.7 | Atajo del cuadro de texto | ⬜ | ~9 ms. Baja prioridad: los diálogos pueden ir por debajo de 60 |
+| 1.8 | Pasos/s en el registro | ✅ | En `[perf]` y `[recorrido]` |
+| 1.9 | Saltar, atacar y lanzar cuchillos en la Vita | 🟡 | Saltar y atacar, vistos en PC |
+| 1.10 | Parada del tiempo | ⬜ | Primero en PC |
+| 1.11 | Siluetas y superficies vacías (`gpu_set_fog`, `draw_surface_general`) y los 3 shaders | ⬜ | Hoy no hacen nada |
+| 1.13 | Que el recorrido no se pare con diálogos ni carteles, y medir el final de stage02 | ✅ | El recorrido quita diálogos y objetos que recoger, y pasa solo la introducción |
+| 1.14 | Enemigos caros de stage02: `NSenemy_0_41` (Step) y `NSenemy_0_44` (Draw) | 🔶 | Hecho ✅: `NSenemy_0_41` de 9,4 a 5,2 ms por fotograma con consultas de choque directas (`gPuntos` en `yyc.cpp`, `puntoEnObjeto` en `runtime.cpp`). Se apagan con `save/sinrapidas` o `VS_PUNTOS=0`; `VS_PUNTOS=2` comprueba (1.319.000 consultas, 0 distintas). Falta: `NSenemy_0_44` (dibujo, 3,9 ms). Sin cambiar daño ni choques |
+| 1.15 | Quitar los tirones sueltos de 25 a 51 ms en la lógica (`[tiron]`) | ✅ | Instalación 33: de 9 a 0 en el recorrido. Era mirar en la tarjeta si existía cada sonido la primera vez que sonaba; ahora se lista la carpeta al arrancar (62 ms, `audio::existe`; se apaga con `save/sinrapidas` o `VS_SONIDOVIEJO=1`). `[tiron]` dice ya cuánto fue audio y, con el perfilador, el peor evento |
+| 1.16 | Quitar los fotogramas largos sueltos en mitad del juego | ✅ | Instalación 38: ninguno de más de 20 ms en los 42 puntos (antes 78, 50 y 45). Texturas: el hilo cargador escribe los bloques en la GPU (`reservaDxt`/`gCopiaHilo` en `gfx.cpp`; 20 páginas releídas en la Vita, 0 bloques distintos; las 5 páginas no cuadradas siguen igual). stage02: el salto de dibujo solo actúa si el juego va atrasado (`gSaltaSiTarde` en `main_vita.cpp`; esperaba 17 a 36 ms de más). `save/sinrapidas` apaga ambos. `[largo]` desglosa cada fotograma de más de 30 ms |
+| 1.17 | Parón de unos 470 ms, todo en el dibujo, sin cargar texturas ni compilar shaders | ⬜ | Visto dos veces en 5 recorridos (instalaciones 36 a 40): stage02 6800,991 (37) y stage06 2000,671 (40). Causa desconocida; falta descartar que lo provoquen las consultas del agente de pruebas cada 55 s |
+| 1.18 | Fondo de stage06: `stage06_back_line2` y `stage06_back_line` (30 y 30 objetos) | 🔶 | ~1080 `draw_line` por fotograma. Hecho: `draw_line` directo al dibujo (`kd 13` en `yyc.cpp`, se apaga con `save/sinrapidas`; PC idéntico): Draw del fondo de 9,7 a 8,4 ms, la sala de 49 a 52 pasos/s (instalaciones 41 a 43). Queda: el resto del Draw (8,4 ms) y su Step (4,4 ms) son el propio código del fondo |
+| 1.19 | Pasos de lógica sueltos de 29 a 52 ms (instalaciones 39 y 40) | ✅ | No son del juego: los cuatro caen en el fotograma siguiente al salto del recorrido a otro punto |
+| 1.12 | Primer jefe: PC y luego Vita | ⬜ | Fotogramas perdidos y peor fotograma |
+
+### Fase 2 · Todo el juego en PC 🔶
+
+- 🟡 Recorrido por puntos: 156 de 156, con 60 fotogramas en cada uno.
+- ⬜ Todos los jefes, funciones que falten y eventos raros, con 0 avisos.
+- ⬜ Guardar y cargar, opciones y controles. `ini_section_exists` y `file_text_open_append` están vacías.
+
+### Fase 3 · Todo el juego en la Vita ⬜
+
+- Los 156 puntos y los jefes, con clasificación: ✅ ≥ 58 pasos/s · 🟡 dibujo a 30 con la lógica a 60 · ❌ por debajo.
+- En cada ❌: atajo del evento más pesado y después recortes.
+
+### Fase 4 · Partida completa y estabilidad ⬜
+
+- Partida completa del usuario; cada aviso recibe número y se cierra con evidencia.
+- 60 minutos con botones al azar y memoria estable.
+- Icono y LiveArea propios; las herramientas de prueba quedan como menú de trucos.
+
+### Fase 5 · Publicación ⬜
+
+- Repositorio con motor y herramientas; cada usuario genera su versión desde su copia legal. Nada del juego ni código traducido (`guias/ESTRUCTURA_REPOS.md`).
+- Convertidor en PC, `docs/TESTING.md`, `docs/DATA.md` y README completo.
+
+## Decisiones pendientes
+
+| Decisión | Quién | Por qué importa |
+|---|---|---|
+| Recortes que cambien lo que se ve en stage00 | Usuario | Solo si los atajos no bastan |
+| Bajar más el límite de texturas (hoy 96 MB) | IA, midiendo | Quedaba poca VRAM libre en stage02; medir otra vez, porque ahora se recuperan superficies |
+
+## Consola
+
+Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VITAS.md`: IP .75, lanzador `~/wsl-agent-seasalt.sh`, se reserva como `62`. Ya apuntan a ella `tools/local.env` y `work/subir.sh`; conexión comprobada.
+
+- Compartida con Carrion: reservar antes y soltar al terminar.
+- Instalado el 21-12: `LUNA00001` y 279 archivos de datos. Los archivos de prueba están en `save/pruebas*`.
+- Carrion comparte la consola: escribir solo en `ux0:data/lunanights`.
+
+## Próximos pasos
+
+1. El fondo de stage06 (1.18), la única zona por debajo de 60.
+2. El parón suelto de 470 ms (1.17). El coste directo del humo sigue sin medir.
+3. Parada del tiempo y primer jefe.
+
+## Reglas del proyecto
+
+- Estabilidad y juego 1:1 antes que extras. "Funciona" solo si se vio en la Vita.
+- 60 pasos/s. Dibujo a 30 solo en momentos exigentes y con la lógica a 60.
+- Se pueden recortar sprites, partículas y efectos. **Nunca** controles, daño, choques ni velocidad del juego.
+- Memoria en cada build: RAM < 381 MiB y VRAM < 112 MiB de pico.
+- **Reservar la consola antes de usarla** con `herramientas/vita/vita_reserva.sh` y soltarla al terminar. No tocar configuraciones del agente de otros proyectos.
+- No tocar `ur0:tai/config.txt` ni descargar nada sin permiso.
+- Actualizar este archivo en cada build verificada.
+
+## Aparcado ⏸️
+
+- Rehacer el traductor para pasar registros como argumentos de C: cambio grande y ganancia sin medir ⚠️. Retomar si tras la fase 3 el coste sigue repartido en muchos eventos.
+- Enviar el dibujo desde otro núcleo (Rivals: ~5 → ~0,5 ms). Puede interesar antes: en stage00 el dibujo son 8,1 ms de media.
+
+## Registro
+
+| Fecha | Cambio | Estado |
+|---|---|---|
+| 08-12 | Traducción completa y primer arranque | ✅ |
+| 09-12 | Lógica −25 a −30 %; presupuesto de texturas de 156 a 96 MB; vigilante del bucle | ✅ |
+| 09-12 | Recorrido en la Vita: stage00 y stage01 completos, caída al entrar en stage02 | ✅ medido |
+| 09-12 | Build con diagnóstico de GPU | 🟡 |
+| 13-12 | Intento de conexión con la .63: emparejamiento sin completar | – |
+| 21-12 | Framebuffers por tamaño y superficies huérfanas liberadas; stage02 sin caída | ✅ |
+| 21-12 | Consola asignada: la de Carrion (antes, la .63) | – |
+| 21-12 | draw_line directo: stage06 de 49 a 52 pasos/s | ✅ medido |
+| 21-12 | Los 156 puntos medidos sin perfilador: 139 a 60 pasos/s; los 17 de stage06, de 44 a 49 | ✅ medido |
+| 21-12 | Texturas copiadas en segundo plano y salto de dibujo solo si va atrasado: peor fotograma del recorrido de 78 a 20 ms | ✅ medido |
+| 21-12 | Salto de tipos vacíos en los choques (humo): stage00 28/28 puntos a 58 o más, el peor de antes de 55 a 60 | ✅ medido |
+| 21-12 | Lista de sonidos al arrancar: tirones de lógica de 25 ms o más, de 9 a 0 | ✅ medido |
+| 21-12 | Consultas de choque directas: stage02, los 14 últimos puntos a 58 o más; el peor, de 51 a 59 | ✅ medido |
+| 21-12 | Reloj de medir barato y medida sin perfilador: stage00 27 de 28, peor punto 54 | ✅ medido |
+| 21-12 | Tablas de variables: stage00 24 de 28, peor punto de 45 a 47 | ✅ medido |
+| 21-12 | Puente juego-motor sin reservas de memoria y 10 atajos más: stage00 23 de 28, peor punto de 35 a 45 | ✅ medido |
+| 21-12 | Atajos de 16 funciones de valores: stage00 de 18 a 22 puntos buenos de 28 | ✅ medido |
+| 21-12 | Recorrido sin diálogos ni carteles, perfil por punto; nombres nuevos en cada subida de prueba | ✅ |
+| 21-12 | Roadmap rehecho con las reglas de `_VitaComun`. Corregido: decía que stage00 iba "casi todo a 60" | – |

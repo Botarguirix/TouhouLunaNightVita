@@ -1,0 +1,727 @@
+// Luna Nights: puente entre el motor y la logica YYC traducida del ejecutable de Windows (work/mixta/gen, tools/mixta/xlpe.py).
+// Basado en el puente de Momodora. Formatos del invitado (GMS 2.0, x86):
+//   RValue 16 bytes {valor, flags, tipo}; cadena {char*, refs, longitud}; array {refs, filas*, duenno RValue*, -, nfilas}, fila {len, datos*}
+//   instancia {vtable, casillas* (0: usar vtable[1])}; vtable[1](ecx = instancia, casilla) -> RValue*
+//   variables del juego: casilla fija puesta por el compilador (nombres en VARTAB); integradas y funciones: tablas {nombre, numero}
+#include "runtime.h"
+#include "yyc.h"
+#include "gfx.h"
+#include "reloj.h"
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <unordered_map>
+#include <unordered_set>
+extern "C" {
+#define XL_HOST
+#ifdef __vita__
+#define XL_NOCHECK
+#endif
+#include "xlrt_pe.h"
+extern const int XL_N; extern const uint32_t XL_ADDR[]; extern void (*const XL_FN[])(CPU*); extern const char* const XL_NAME[];
+uint8_t* gmem; uint8_t* gmemb; uint8_t* xl_lkind; uint32_t xl_nlkind; jmp_buf gfault; uint32_t gfault_addr;
+void CALLI(CPU* c, uint32_t t); void falta(const char* n);
+}
+namespace vs {
+std::string gYycExe; bool gYycPerf = false; double gYycLentoUs = 0; bool gYycSinAtajos = false, gYycSinGolpes = false;
+int (*gPasoLote(int))(Instance*) { return nullptr; }
+double momoNowUs() { return relojUs(); }
+static Game* G = nullptr; static bool gOn = false;
+static const uint32_t VARTAB = 0x10e6668, VAREND = 0x10ea490, FUNTAB = 0x10ec3a8, FUNEND = 0x10ec8a8, PGLOBAL = 0x117d930;
+static std::unordered_set<std::string> gWarned;
+static void warn1(const std::string& k) { if (gWarned.insert(k).second) logf("[yyc] %s\n", k.c_str()); }
+static inline char* P(uint32_t a) { return (char*)gmem + (a - WBASE); }
+
+// ---- monton del invitado (potencias de dos; cabecera de 16 bytes con la clase)
+static uint32_t gHeapTop = ARENA; static std::vector<uint32_t> gFree[24];
+static uint32_t galloc(uint32_t n) {
+    uint32_t sz = 32; int k = 0; while (sz < n + 16) { sz <<= 1; k++; }
+    uint32_t p;
+    if (!gFree[k].empty()) { p = gFree[k].back(); gFree[k].pop_back(); }
+    else { p = gHeapTop; gHeapTop += sz; if (gHeapTop > ARENA + ARENA_SIZE) { logf("[yyc] monton del invitado lleno\n"); FAULT(30); } }
+    ST32(p, (uint32_t)k); ST32(p + 4, 0xA110C8EDu); memset(P(p + 16), 0, sz - 16); return p + 16;
+}
+static void gfree(uint32_t a) {
+    if (a < ARENA + 16 || a >= ARENA + ARENA_SIZE) return;
+    if (LD32(a - 12) != 0xA110C8EDu) { warn1("liberacion doble o invalida"); return; }
+    ST32(a - 12, 0xF4EEF4EEu); gFree[LD32(a - 16)].push_back(a - 16);
+}
+static uint32_t gcap(uint32_t a) { return (32u << LD32(a - 16)) - 16; }
+static std::string gstr(uint32_t a) { return a ? std::string(P(a)) : std::string(); }
+
+// ---- RValue
+enum { K_REAL = 0, K_STRING = 1, K_ARRAY = 2, K_PTR = 3, K_UNDEF = 5, K_OBJ = 6, K_INT32 = 7, K_INT64 = 10, K_BOOL = 13, K_UNSET = 0xffffff };
+static inline uint32_t rkind(uint32_t p) { return LD32(p + 12) & 0xffffffu; }
+static inline void rfresh(uint32_t p) { ST64(p, 0); ST32(p + 8, 0); ST32(p + 12, K_UNDEF); }
+static void rfree(uint32_t p) {
+    uint32_t k = rkind(p), b = LD32(p);
+    if (k == K_STRING && b) { uint32_t r = LD32(b + 4) - 1; ST32(b + 4, r); if ((int)r <= 0) { gfree(LD32(b)); gfree(b); } }
+    else if (k == K_ARRAY && b) {
+        uint32_t r = LD32(b) - 1; ST32(b, r); if (LD32(b + 8) == p) ST32(b + 8, 0);
+        if ((int)r <= 0) {
+            uint32_t rows = LD32(b + 4), n = LD32(b + 16);
+            for (uint32_t i = 0; i < n; i++) { uint32_t len = LD32(rows + 8 * i), dt = LD32(rows + 8 * i + 4); for (uint32_t j = 0; j < len; j++) rfree(dt + 16 * j); gfree(dt); }
+            gfree(rows); gfree(b);
+        }
+    }
+    rfresh(p);
+}
+static void rraw(uint32_t p, double d) { ST64(p, DQ(d)); ST32(p + 8, 0); ST32(p + 12, K_REAL); }
+static void rrawStr(uint32_t p, const std::string& s) {
+    uint32_t d = galloc((uint32_t)s.size() + 1); memcpy(P(d), s.c_str(), s.size() + 1);
+    uint32_t b = galloc(12); ST32(b, d); ST32(b + 4, 1); ST32(b + 8, (uint32_t)s.size());
+    ST32(p, b); ST32(p + 4, 0); ST32(p + 8, 0); ST32(p + 12, K_STRING);
+}
+static void rretain(uint32_t s) {
+    uint32_t k = rkind(s), b = LD32(s); if (!b) return;
+    if (k == K_STRING) ST32(b + 4, LD32(b + 4) + 1);
+    else if (k == K_ARRAY) { ST32(b, LD32(b) + 1); if (!LD32(b + 8)) ST32(b + 8, s); }
+}
+static void rcopy(uint32_t d, uint32_t s, bool libre = true) { if (d == s) return; rretain(s); uint64_t a = LD64(s), b = LD64(s + 8); if (libre) rfree(d); ST64(d, a); ST64(d + 8, b); }
+static double rreal(uint32_t p) {
+    switch (rkind(p)) {
+    case K_REAL: case K_BOOL: return QD(LD64(p));
+    case K_INT32: return (int32_t)LD32(p);
+    case K_INT64: return (double)(int64_t)LD64(p);
+    case K_PTR: case K_OBJ: return LD32(p);
+    case K_STRING: return LD32(p) ? atof(P(LD32(LD32(p)))) : 0;
+    case K_UNDEF: case K_UNSET: warn1("valor sin definir usado como numero"); return 0;
+    default: warn1("tipo " + std::to_string(rkind(p)) + " usado como numero"); return 0;
+    }
+}
+static const char* cstr(uint32_t p) { uint32_t b = LD32(p); return b && LD32(b) ? P(LD32(b)) : ""; }   // texto de un RValue de tipo texto, sin copiarlo
+static std::string rstr(uint32_t p) {
+    uint32_t b = LD32(p), k = rkind(p);
+    if (k == K_STRING) return b ? gstr(LD32(b)) : std::string();
+    if (k == K_UNDEF || k == K_UNSET) return "undefined";
+    return Value(rreal(p)).toString();
+}
+static Value toValue(uint32_t p) {
+    switch (rkind(p)) {
+    case K_STRING: return Value::str(rstr(p));
+    case K_UNDEF: case K_UNSET: return Value::undef();
+    case K_ARRAY: {
+        Value v = Value::newArr(); uint32_t b = LD32(p); if (!b) return v;
+        uint32_t n = LD32(b + 16), rows = LD32(b + 4); v.a->rows.resize(n);
+        for (uint32_t i = 0; i < n; i++) { uint32_t len = LD32(rows + 8 * i), dt = LD32(rows + 8 * i + 4); for (uint32_t j = 0; j < len; j++) v.a->rows[i].push_back(toValue(dt + 16 * j)); }
+        return v; }
+    default: return Value(rreal(p));
+    }
+}
+static uint32_t newArr(uint32_t owner) { uint32_t a = galloc(20); ST32(a, 1); ST32(a + 8, owner); return a; }
+static uint32_t arrLval(uint32_t v, int idx) {
+    if (idx < 0) { warn1("indice de array negativo"); idx = 0; }
+    int row = idx / 32000, col = idx % 32000; uint32_t a = LD32(v);
+    if (rkind(v) != K_ARRAY || !a) { rfree(v); a = newArr(v); ST32(v, a); ST32(v + 12, K_ARRAY); }
+    else if (LD32(a + 8) != v && LD32(a) > 1) {   // copia al escribir
+        uint32_t n = LD32(a + 16), rows = LD32(a + 4), b = newArr(v), nr = n ? galloc(8 * n) : 0; ST32(b + 4, nr); ST32(b + 16, n);
+        for (uint32_t i = 0; i < n; i++) {
+            uint32_t len = LD32(rows + 8 * i), dt = LD32(rows + 8 * i + 4), nd = len ? galloc(16 * len) : 0;
+            for (uint32_t j = 0; j < len; j++) { rretain(dt + 16 * j); memcpy(P(nd + 16 * j), P(dt + 16 * j), 16); }
+            ST32(nr + 8 * i, len); ST32(nr + 8 * i + 4, nd);
+        }
+        ST32(a, LD32(a) - 1); ST32(v, b); a = b;
+    } else ST32(a + 8, v);
+    uint32_t n = LD32(a + 16), rows = LD32(a + 4);
+    if ((uint32_t)row >= n) {
+        if (!rows || gcap(rows) < 8u * (row + 1)) { uint32_t nr = galloc(8 * (row + 1)); if (rows) { memcpy(P(nr), P(rows), 8 * n); gfree(rows); } rows = nr; ST32(a + 4, rows); }
+        for (uint32_t i = n; i <= (uint32_t)row; i++) ST64(rows + 8 * i, 0);
+        ST32(a + 16, row + 1);
+    }
+    uint32_t h = rows + 8 * row, len = LD32(h), dt = LD32(h + 4);
+    if ((uint32_t)col >= len) {
+        if (!dt || gcap(dt) < 16u * (col + 1)) {
+            uint32_t nd = galloc(16 * (col + 1));
+            if (dt) {
+                memcpy(P(nd), P(dt), 16 * len);   // los arrays anidados apuntan a su casilla: corregirla
+                for (uint32_t j = 0; j < len; j++) if (rkind(nd + 16 * j) == K_ARRAY) { uint32_t q = LD32(nd + 16 * j); if (q && LD32(q + 8) == dt + 16 * j) ST32(q + 8, nd + 16 * j); }
+                gfree(dt);
+            }
+            dt = nd; ST32(h + 4, dt);
+        }
+        for (uint32_t j = len; j <= (uint32_t)col; j++) rraw(dt + 16 * j, 0);
+        ST32(h, col + 1);
+    }
+    return dt + 16 * col;
+}
+static uint32_t gZero;
+static std::string cadena();
+static uint32_t arrGet(uint32_t v, int idx) {
+    uint32_t a = LD32(v); if (rkind(v) != K_ARRAY || !a) { if (idx == 0) return v; warn1("lectura con indice de algo que no es un array en " + cadena()); return gZero; }
+    int row = idx / 32000, col = idx % 32000; if (idx < 0 || (uint32_t)row >= LD32(a + 16)) { warn1("lectura fuera del array en " + cadena()); return gZero; }
+    uint32_t h = LD32(a + 4) + 8 * row; if ((uint32_t)col >= LD32(h)) { warn1("lectura fuera del array en " + cadena()); return gZero; }
+    return LD32(h + 4) + 16 * col;
+}
+static void fromValue(uint32_t p, const Value& v) {   // sin liberar lo anterior
+    if (v.isStr()) rrawStr(p, v.toString());
+    else if (v.isUndef()) rfresh(p);
+    else if (v.isArr()) {
+        rfresh(p); ST32(p, newArr(p)); ST32(p + 12, K_ARRAY); auto& r = v.a->rows;
+        for (size_t i = 0; i < r.size(); i++) for (size_t j = 0; j < r[i].size(); j++) { uint32_t e = arrLval(p, (int)(i * 32000 + j)); fromValue(e, r[i][j]); }
+    } else rraw(p, v.num());
+}
+
+// ---- instancias
+#define MAGIC_GETREF 0x03ff8000u
+static uint32_t gVtable, gGlobalBlk; static std::vector<uint32_t> gGlobalSlots, gOrphan;
+struct Lay { std::vector<uint16_t> pos; uint32_t n = 0; };   // casilla -> posicion + 1, por objeto
+static std::vector<Lay> gLay;
+static std::vector<Instance*> gHost{nullptr}; static std::vector<uint32_t> gHostFree;
+static inline Lay& layOf(const Instance* i) { size_t o = (size_t)(i->obj + 1); if (o >= gLay.size()) gLay.resize(o + 64); return gLay[o]; }
+static Instance* hostOf(uint32_t g) { if (!g || g == gGlobalBlk) return nullptr; uint32_t k = LD32(g + 12); return k < gHost.size() ? gHost[k] : nullptr; }
+// ---- tablas directas: el codigo del juego mira [objeto + 4]; si hay una tabla (16 bytes por casilla) lee y escribe la
+// variable sin llamar al motor. La tienen siempre las globales y, desde los 30 fotogramas de vida, las instancias (montarla y
+// limpiarla cuesta: a las fugaces no les compensa). Las apaga VS_DIRECTA=0 o save/sinrapidas.
+bool gDirecta = true;
+static const uint32_t NCAS = 3100, PASO = NCAS * 16 + 224;   // el paso no es multiplo de 4 KB: que las casillas iguales no choquen en la cache
+static const int MAXTAB = 300;                               // ~15 MB del monton del invitado, que ya esta reservado
+static std::vector<uint32_t> gTabLibre; static int gTabN = 0, gTabUso = 0, gTabMax = 0; static std::vector<uint8_t> gEdad;
+static uint32_t tablaNueva() {
+    if (!gTabLibre.empty()) { uint32_t t = gTabLibre.back(); gTabLibre.pop_back(); return t; }
+    if (gTabN >= MAXTAB || gHeapTop + PASO + 0x800000u > ARENA + ARENA_SIZE) return 0;   // deja siempre 8 MB para lo demas
+    uint32_t t = gHeapTop; gHeapTop += PASO; gTabN++; for (uint32_t s = 0; s < NCAS; s++) rfresh(t + 16 * s); return t;
+}
+static void tablaSuelta(uint32_t yy) {   // deja todas las casillas sin definir y la guarda para otra instancia
+    uint32_t t = LD32(yy + 4); if (!t) return;
+    for (uint32_t s = 0; s < NCAS; s++) { if (!(s & 3)) __builtin_prefetch(P(t + 16 * s + 256)); if (rkind(t + 16 * s) != K_UNDEF) rfree(t + 16 * s); }   // 50 KB: sin adelantar la lectura, cada linea espera a la RAM
+    ST32(yy + 4, 0); gTabLibre.push_back(t); gTabUso--;
+}
+static void casillaMueve(uint32_t d, uint32_t o) {   // un array recuerda la casilla que lo posee
+    uint64_t a = LD64(o), b = LD64(o + 8); ST64(d, a); ST64(d + 8, b);
+    if (rkind(d) == K_ARRAY && LD32(d) && LD32(LD32(d) + 8) == o) ST32(LD32(d) + 8, d);
+    gfree(o);
+}
+void yycTablas(Game& g) {   // al empezar cada paso, sin codigo del juego en marcha
+    if (!gDirecta) return; int cupo = 6;
+    for (auto& p : g.insts) {
+        Instance* i = p.get(); if (!i || !i->alive || !i->yy || LD32(i->yy + 4)) continue;
+        uint32_t k = LD32(i->yy + 12); if (k >= gEdad.size()) gEdad.resize(k + 64, 0);
+        if (gEdad[k] < 30) { gEdad[k]++; continue; }
+        if (!cupo) continue; uint32_t t = tablaNueva(); if (!t) return; cupo--;
+        const Lay& L = layOf(i);
+        for (uint32_t s = 0; s < L.pos.size() && s < NCAS; s++) { uint32_t q = L.pos[s]; if (q && q <= i->yyslots.size() && i->yyslots[q - 1]) { casillaMueve(t + 16 * s, i->yyslots[q - 1]); i->yyslots[q - 1] = 0; } }
+        i->yyslots.clear(); ST32(i->yy + 4, t); gTabMax = std::max(gTabMax, ++gTabUso);
+    }
+}
+void yycAttach(Game&, Instance* i) {
+    if (i->yy) return;
+    uint32_t b = galloc(112), k; ST32(b, gVtable);
+    if (!gHostFree.empty()) { k = gHostFree.back(); gHostFree.pop_back(); gHost[k] = i; } else { k = (uint32_t)gHost.size(); gHost.push_back(i); }
+    ST32(b + 12, k); i->yy = b; if (k < gEdad.size()) gEdad[k] = 0;
+}
+void yycDetach(Game&, Instance* i) {
+    if (i->yy) tablaSuelta(i->yy);
+    for (uint32_t a : i->yyslots) if (a) { rfree(a); gfree(a); }
+    i->yyslots.clear();
+    if (i->yy) { uint32_t k = LD32(i->yy + 12); gHost[k] = nullptr; gHostFree.push_back(k); gfree(i->yy); i->yy = 0; }
+}
+static uint32_t guestOf(Instance* i) { if (!i) return 0; if (!i->yy) yycAttach(*G, i); return i->yy; }
+static std::vector<std::string> gVarName;
+static uint32_t newSlot() { uint32_t q = galloc(16); ST32(q + 12, K_UNDEF); return q; }
+static uint32_t varRef(uint32_t o, uint32_t slot) {
+    if (slot > 60000) { warn1("casilla fuera de rango en " + cadena()); slot = 0; }
+    if (o) if (uint32_t t = LD32(o + 4)) return t + 16 * std::min(slot, NCAS - 1);
+    std::vector<uint32_t>* v;
+    if (o == gGlobalBlk) v = &gGlobalSlots;
+    else if (Instance* i = hostOf(o)) {
+        Lay& L = layOf(i); if (slot >= L.pos.size()) L.pos.resize(slot + 64, 0);
+        uint32_t p = L.pos[slot]; if (!p) p = L.pos[slot] = (uint16_t)++L.n;
+        auto& s = i->yyslots; if (p > s.size()) s.resize(L.n, 0);
+        if (!s[p - 1]) s[p - 1] = newSlot();
+        return s[p - 1];
+    } else { warn1("variable de una instancia inexistente en " + cadena()); v = &gOrphan; }
+    if (slot >= v->size()) v->resize(slot + 64, 0);
+    if (!(*v)[slot]) (*v)[slot] = newSlot();
+    return (*v)[slot];
+}
+static uint32_t slotPeek(const Instance* i, uint32_t s) { if (i->yy) if (uint32_t t = LD32(i->yy + 4)) return s < NCAS && rkind(t + 16 * s) != K_UNDEF ? t + 16 * s : 0; const Lay& L = layOf(i); uint32_t p = s < L.pos.size() ? L.pos[s] : 0; return p && p <= i->yyslots.size() ? i->yyslots[p - 1] : 0; }
+
+// ---- CPU y llamadas
+#define ARG(i) LD32(c->r[4] + 4 + 4 * (i))
+#define DARG(i) QD(LD64(c->r[4] + 4 + 4 * (i)))
+static inline void ret32(CPU* c, uint32_t v) { c->r[0] = v; c->r[4] += 4; }
+static inline void retD(CPU* c, double d) { F87 t = {d, 0, 0, 1}; st_push(c, t); c->r[4] += 4; }
+static CPU gCpu[48]; static int gDepth = 0; static std::vector<int> gFnStack; static const char* gImp = ""; static const char* gLast = "";
+struct Cx { Instance *self, *other; }; static std::vector<Cx> gCtx;
+static std::string cadena() { std::string s; for (int f : gFnStack) { if (!s.empty()) s += " > "; s += XL_NAME[f]; } return s; }
+static uint32_t runFn(int fn, const uint32_t* a, int n) {
+    if (gDepth >= 48) { warn1("demasiadas llamadas anidadas"); return 0; }
+    CPU& c = gCpu[gDepth]; memset(&c, 0, sizeof c); c.fcw = 0x27f; c.budget = 20000000;
+    uint32_t esp = gDepth ? gCpu[gDepth - 1].r[4] - 256 : STACKTOP; esp = (esp - 4 * n) & ~15u;
+    for (int k = 0; k < n; k++) ST32(esp + 4 * k, a[k]);
+    esp -= 4; ST32(esp, 0xDEAD0000u); c.r[4] = esp; gFnStack.push_back(fn);
+    if (!gDepth) {
+        static size_t ev, cx; ev = G->evStack.size(); cx = gCtx.size(); int st = setjmp(gfault);
+        if (st) {
+            logf("[yyc] FALLO %d (direccion %08x) en %s; capa %s; ultima %s\n", st, gfault_addr, cadena().c_str(), gImp, gLast);
+            gDepth = 0; gFnStack.clear(); G->evStack.resize(ev); gCtx.resize(cx); gImp = ""; return 0;
+        }
+    }
+    gDepth++; XL_FN[fn](&c); gDepth--; gFnStack.pop_back(); return c.r[0];
+}
+extern "C" void CALLI(CPU* c, uint32_t t) {
+    if (t == MAGIC_GETREF) { c->r[0] = varRef(c->r[1], LD32(c->r[4] + 4)); c->r[4] += 8; return; }   // thiscall: quita su argumento
+    gfault_addr = t; warn1("llamada indirecta desconocida"); FAULT(12);
+}
+extern "C" void xl_abi(uint32_t s) { char b[64]; snprintf(b, sizeof b, "registro conservado cambiado tras la llamada de %x", s); warn1(b); }
+extern "C" { int xl_rapidas = 1, xr_dentro = 0; unsigned xl_rap_n[2]; void xl_rap_mal(uint32_t f) { char b[64]; snprintf(b, sizeof b, "ATAJO DISTINTO en %x", f); warn1(b); } }   // xl_rapidas.h
+extern "C" void falta(const char* n) { warn1(std::string("falta en la capa: ") + n); FAULT(20); }
+#ifdef __vita__
+#define CUENTA(n)
+#else   // YYC_CUENTA=fotograma (PC): cuantas veces se llama a cada funcion del motor original en ese fotograma
+static std::unordered_map<std::string, int> gCuenta; static int gCuentaF = getenv("YYC_CUENTA") ? atoi(getenv("YYC_CUENTA")) : -1;
+#define CUENTA(n) if (gCuentaF >= 0 && G && G->frame == gCuentaF) gCuenta[std::string(#n) + " en " + (gFnStack.empty() ? "?" : XL_NAME[gFnStack.back()])]++;
+#endif
+#define IMPL(n) static void B_##n(CPU* c); extern "C" void IMP_##n(CPU* c) { CUENTA(n) const char* s = gImp; gImp = #n; B_##n(c); gImp = s; } static void B_##n(CPU* c)
+
+// ---- valores
+IMPL(E4048e0) { rfree(ARG(0)); ret32(c, 0); }
+IMPL(Ed377b0) { retD(c, rreal(ARG(0))); }
+IMPL(Ed35fa0) { uint32_t p = ARG(0); ret32(c, rkind(p) == K_UNDEF ? 0 : rreal(p) > 0.5); }
+IMPL(Ed37310) { uint32_t p = ARG(0), k = rkind(p); ret32(c, k == K_INT32 || k == K_INT64 ? LD32(p) : cvtt_d(rreal(p))); }
+IMPL(Ed37410) { uint32_t p = ARG(0); int64_t v = rkind(p) == K_INT64 ? (int64_t)LD64(p) : (int64_t)rreal(p); c->r[2] = (uint32_t)((uint64_t)v >> 32); ret32(c, (uint32_t)v); }
+IMPL(Ed35480) { uint32_t p = ARG(0); rrawStr(p, gstr(ARG(1))); ret32(c, p); }
+IMPL(Ed349f0) { uint32_t p = ARG(0); std::string s = gstr(ARG(1)); rfree(p); rrawStr(p, s); ret32(c, p); }
+IMPL(Ed34cb0) { std::string s = gstr(ARG(0)) + gstr(ARG(1)); uint32_t d = galloc((uint32_t)s.size() + 1); memcpy(P(d), s.c_str(), s.size() + 1); ret32(c, d); }
+IMPL(Ed38bf0) { gfree(ARG(0)); ret32(c, 0); }
+IMPL(Ed388d0) { ret32(c, galloc(ARG(0))); }
+IMPL(Ed4d880) { ret32(c, 0); }
+IMPL(Ed2f5a0) { ret32(c, 0); }
+IMPL(Ed35c50) { ret32(c, arrLval(ARG(0), (int)ARG(1))); }
+IMPL(Ed46ca0) {
+    uint32_t a = ARG(0), b = ARG(1), ka = rkind(a), kb = rkind(b); double eps = DARG(2); int r;
+    if (ka == K_STRING && kb == K_STRING) { int s = strcmp(cstr(a), cstr(b)); r = s < 0 ? -1 : s > 0; }
+    else if (ka == K_UNDEF && kb == K_UNDEF) r = 0;
+    else if (ka == K_STRING || kb == K_STRING || ka == K_UNDEF || kb == K_UNDEF) r = -2;
+    else { double d = rreal(a) - rreal(b); r = std::fabs(d) <= eps ? 0 : d < 0 ? -1 : 1; }
+    ret32(c, (uint32_t)r);
+}
+IMPL(Ed38130) {   // valor -> texto: (char** actual, char** base, int* tamano, RValue*)
+    uint32_t pc = ARG(0), pb = ARG(1), pn = ARG(2); std::string s = rstr(ARG(3)); uint32_t cur = LD32(pc), base = LD32(pb), used = cur - base, need = used + (uint32_t)s.size() + 1;
+    if (need > LD32(pn)) { uint32_t nb = galloc(need * 2); memcpy(P(nb), P(base), used); gfree(base); ST32(pb, nb); ST32(pn, need * 2); cur = nb + used; }
+    memcpy(P(cur), s.c_str(), s.size() + 1); ST32(pc, cur + (uint32_t)s.size()); ret32(c, 0);
+}
+IMPL(Ed388f0) { uint32_t p = ARG(0); int k = (int)rreal(p); std::string s = rstr(ARG(1)), r; while (k-- > 0) r += s; rfree(p); rrawStr(p, r); ret32(c, 0); }   // numero * texto
+IMPL(Ed11330) { c->r[4] = c->r[4] + 4 - c->r[0]; }   // _chkstk: reserva eax bytes de pila
+IMPL(Ed11280) { int64_t a = (int64_t)LD64(c->r[4] + 4), b = (int64_t)LD64(c->r[4] + 12); int64_t q = b ? a / b : 0; c->r[0] = (uint32_t)q; c->r[2] = (uint32_t)((uint64_t)q >> 32); c->r[4] += 20; }
+IMPL(Ef81ba3) { int a = (int)ARG(0), b = (int)ARG(1); if (!b) b = 1; c->r[2] = (uint32_t)(a % b); ret32(c, (uint32_t)(a / b)); }
+IMPL(Ef81cc0) { retD(c, std::fmod(DARG(0), DARG(2))); }
+IMPL(Ef7e670) { memmove(P(ARG(0)), P(ARG(1)), ARG(2)); ret32(c, ARG(0)); }
+IMPL(Ef81bc0) { strcat(P(ARG(0)), P(ARG(1))); ret32(c, ARG(0)); }
+IMPL(Ed34c00) { warn1("error del juego: " + gstr(ARG(0)) + " en " + cadena()); ret32(c, 0); }
+IMPL(Ed664f0) { logf("[juego] %s\n", rstr(ARG(0)).c_str()); ret32(c, 0); }
+
+// ---- variables
+int momoSurfNew(int w, int h);
+int builtinVarByName(const std::string& n);
+static std::vector<std::string> gBName; static std::vector<int> gBv;
+#define SIN_IDX ((int)0x80000000)
+static std::string nombreVar(int id) { if (id >= 100000) return id - 100000 < (int)gVarName.size() ? gVarName[id - 100000] : "?"; return id >= 0 && id < (int)gBName.size() ? gBName[id] : "?"; }
+static void getVar(Instance* i, uint32_t gi, int id, int idx, uint32_t out) {   // out sin liberar
+    if (id >= 10000) { uint32_t s = varRef(gi, (uint32_t)(id - 100000)); if (idx != SIN_IDX) s = arrGet(s, idx); rcopy(out, s, false); return; }
+    int bv = id >= 0 && id < (int)gBv.size() ? gBv[id] : 0;
+    if (bv) { Value v; if (!G->getBuiltin(bv, i, idx == SIN_IDX ? -1 : idx, v)) v = Value(0.0); fromValue(out, v); return; }
+    std::string n = nombreVar(id); double r = 0;
+    if (n == "view_camera") r = idx == SIN_IDX ? 0 : idx;
+    else if (n == "view_surface_id") r = -1;
+    else if (n == "os_type" || n == "display_aa") r = 0;
+    else if (n == "sprite_xoffset" || n == "sprite_yoffset") { const RSprite* s = i && i->sprite >= 0 && i->sprite < (int)G->sprites.size() ? &G->sprites[i->sprite] : nullptr; r = !s ? 0 : n == "sprite_xoffset" ? s->ox * i->xscale : s->oy * i->yscale; }
+    else warn1("variable integrada no soportada: " + n);
+    rraw(out, r);
+}
+static void setVar(Instance* i, uint32_t gi, int id, int idx, uint32_t in) {
+    if (id >= 10000) { uint32_t s = varRef(gi, (uint32_t)(id - 100000)); if (idx != SIN_IDX) s = arrLval(s, idx); rcopy(s, in); return; }
+    int bv = id >= 0 && id < (int)gBv.size() ? gBv[id] : 0; if (!bv) { warn1("escritura no soportada: " + nombreVar(id)); return; }
+    G->setBuiltin(bv, i, idx == SIN_IDX ? -1 : idx, toValue(in));
+}
+static void targets(int t, std::vector<Instance*>& o) {
+    o.clear();
+    if (t == -1) { if (!gCtx.empty() && gCtx.back().self) o.push_back(gCtx.back().self); }
+    else if (t == -2) { if (!gCtx.empty() && gCtx.back().other) o.push_back(gCtx.back().other); }
+    else if (t == -3) { for (auto& p : G->insts) if (p->alive) o.push_back(p.get()); }
+    else if (t >= 100000) { if (Instance* i = G->findInstance(t)) o.push_back(i); }
+    else if (t >= 0 && t < (int)G->d.objects.size()) for (Instance* p : G->instancesOf(t)) if (p->alive) o.push_back(p);
+}
+int puntoEnObjeto(Game& g, const Instance* self, int t, double px, double py, bool prec, bool notme);   // runtime.cpp
+double lunaCasillaEn(const Value& el, double x, double y);   // fn_luna.cpp
+int gPuntos = 1; static long gPuntosN = 0, gPuntosMal = 0;   // consultas directas (VS_PUNTOS=0 o save/sinrapidas: como antes; 2: comprobar)
+bool gPuente = true;   // puente rapido: sin listas en memoria en cada llamada (VS_PUENTE=0 o save/sinrapidas: como antes)
+static Instance* primero(int t) {   // la primera de targets(t)
+    if (t == -1) return gCtx.empty() ? nullptr : gCtx.back().self;
+    if (t == -2) return gCtx.empty() ? nullptr : gCtx.back().other;
+    if (t == -3) { for (auto& p : G->insts) if (p->alive) return p.get(); return nullptr; }
+    if (t >= 100000) return G->findInstance(t);
+    if (t >= 0 && t < (int)G->d.objects.size()) for (Instance* p : G->instancesOf(t)) if (p->alive) return p;
+    return nullptr;
+}
+static void getT(CPU* c, int off) {
+    int t = (int)ARG(0), id = (int)ARG(1) + off, idx = (int)ARG(2); uint32_t out = ARG(3); rfresh(out);
+    if (t == -5) { getVar(nullptr, gGlobalBlk, id, idx, out); ret32(c, 1); return; }
+    if (gPuente) if (Instance* i = primero(t)) { getVar(i, guestOf(i), id, idx, out); ret32(c, 1); return; }
+    std::vector<Instance*> v; targets(t, v);
+    if (v.empty()) { warn1("lectura de " + nombreVar(id) + " sin instancia (" + (t >= 0 && t < (int)G->d.objects.size() ? G->d.objects[t].name : std::to_string(t)) + ") en " + cadena()); rraw(out, 0); ret32(c, 0); return; }
+    getVar(v[0], guestOf(v[0]), id, idx, out); ret32(c, 1);
+}
+static void setT(CPU* c, int off) {
+    int t = (int)ARG(0), id = (int)ARG(1) + off, idx = (int)ARG(2); uint32_t in = ARG(3);
+    if (t == -5) { setVar(nullptr, gGlobalBlk, id, idx, in); ret32(c, 1); return; }
+    if (gPuente && (t == -1 || t == -2 || t >= 100000)) { if (Instance* i = primero(t)) setVar(i, guestOf(i), id, idx, in); ret32(c, 1); return; }
+    std::vector<Instance*> v; targets(t, v); for (Instance* i : v) setVar(i, guestOf(i), id, idx, in);
+    ret32(c, 1);
+}
+IMPL(Ed1a3a0) { uint32_t g = ARG(0), out = ARG(3); rfresh(out); getVar(hostOf(g), g, (int)ARG(1), (int)ARG(2), out); ret32(c, 1); }
+IMPL(Ed1af30) { uint32_t g = ARG(0); setVar(hostOf(g), g, (int)ARG(1), (int)ARG(2), ARG(3)); ret32(c, 1); }
+IMPL(Ed34fb0) { getT(c, 0); }
+IMPL(Ed1acc0) { setT(c, 0); }
+IMPL(Ed1afb0) { getT(c, 100000); }
+IMPL(Ed1b1b0) { setT(c, 100000); }
+
+// ---- with
+IMPL(Ed35050) {
+    uint32_t it = ARG(0), ps = ARG(1), po = ARG(2); int t = (int)ARG(3); uint32_t os = LD32(ps), oo = LD32(po);
+    ST32(it, os); ST32(it + 4, oo); ST32(it + 8, 0); ST32(it + 12, 0); std::vector<Instance*> v;
+    if (t == -1) { Instance* s = hostOf(os); if (s && s->alive) v.push_back(s); }
+    else if (t == -2) { Instance* o = hostOf(oo); if (o && o->alive) v.push_back(o); }
+    else targets(t, v);
+    if (v.empty()) { ret32(c, 0); return; }
+    uint32_t n = (uint32_t)v.size(), l = galloc(4 * (n + 1)); ST32(l, 0); for (uint32_t k = 0; k < n; k++) ST32(l + 4 * (n - k), guestOf(v[k]));
+    ST32(it + 8, l); ST32(it + 12, l + 4 * n); ST32(ps, LD32(l + 4 * n)); ST32(po, os); ret32(c, n);
+}
+IMPL(Ed35390) {
+    uint32_t it = ARG(0), ps = ARG(1); if (!LD32(it + 8)) { ret32(c, 0); return; }
+    for (;;) {
+        uint32_t q = LD32(it + 12) - 4; ST32(it + 12, q); uint32_t g = LD32(q); if (!g) { ret32(c, 0); return; }
+        Instance* h = hostOf(g); if (h && h->alive) { ST32(ps, g); ret32(c, 1); return; }
+    }
+}
+IMPL(Ed34f80) { uint32_t it = ARG(0); if (LD32(it + 8)) { gfree(LD32(it + 8)); ST32(it + 8, 0); } ST32(ARG(1), LD32(it)); ST32(ARG(2), LD32(it + 4)); ret32(c, 0); }
+
+// ---- funciones integradas
+static BuiltinFn findBuiltin(const std::string& n) {
+    auto& reg = builtinRegistry(); auto it = reg.find(n); if (it != reg.end()) return it->second;
+    std::string a = n; size_t p; if ((p = a.find("colour")) != std::string::npos) a.replace(p, 6, "color"); else if ((p = a.find("color")) != std::string::npos) a.replace(p, 5, "colour");
+    it = reg.find(a); return it != reg.end() ? it->second : nullptr;
+}
+static std::unordered_map<std::string, int> gFnByName, gSlotByName;
+static std::vector<std::string> gLName; static std::vector<BuiltinFn> gLFn; static std::vector<int> gLKind;   // 1 length_1d, 2 height_2d, 3 NewGMLArray, 4 variables por nombre
+static std::unordered_map<std::string, std::pair<double, int>> gBPerf;   // tiempo y llamadas de cada funcion integrada (gYycPerf)
+static Value callB(const char* n, BuiltinFn f, Instance* s, Instance* o, std::vector<Value>& a) {
+    gLast = n; if (!f) { warn1(std::string("falta la funcion integrada ") + n); return Value(0.0); }
+    static const char* lf = getenv("YYC_LOGFN"); Ctx cx{s, o ? o : s}; gCtx.push_back({s, o});
+    const bool medB = gYycPerf && gYycLentoUs == 2; const double t0 = medB ? momoNowUs() : 0; Value r = f(*G, cx, a.data(), (int)a.size()); gCtx.pop_back();
+    if (medB) { auto& q = gBPerf[n]; q.first += momoNowUs() - t0; q.second++; }
+    if (lf && strstr((std::string(",") + lf + ",").c_str(), (std::string(",") + n + ",").c_str())) { std::string t; for (auto& v : a) t += v.toString() + ", "; logf("[fn] f%d %s(%s) = %s  en %s\n", G->frame, n, t.c_str(), r.toString().c_str(), cadena().c_str()); }
+    return r;
+}
+static Value porNombre(const std::string& n, const std::vector<Value>& a) {   // variable_instance_* y variable_global_*
+    const bool gl = n.find("global") != std::string::npos, ex = n.find("exists") != std::string::npos; size_t k = gl ? 0 : 1; if (a.size() <= k) return Value(0.0);
+    std::string nm = a[k].toString(); auto it = gSlotByName.find(nm); uint32_t o = gGlobalBlk; Instance* in = nullptr;
+    if (!gl) { std::vector<Instance*> v; targets(a[0].ival(), v); if (v.empty()) return ex ? Value(0.0) : Value::undef(); in = v[0]; o = guestOf(in); }
+    if (ex) {
+        if (it == gSlotByName.end()) return Value(in && builtinVarByName(nm) ? 1.0 : 0.0);
+        uint32_t s = gl ? ((size_t)it->second < gGlobalSlots.size() ? gGlobalSlots[it->second] : 0) : slotPeek(in, it->second); return Value(s && rkind(s) != K_UNDEF ? 1.0 : 0.0);
+    }
+    if (it == gSlotByName.end()) { if (in) if (int bv = builtinVarByName(nm)) { Value v; G->getBuiltin(bv, in, -1, v); return v; } warn1("variable por nombre desconocida: " + nm); return Value::undef(); }
+    uint32_t s = varRef(o, it->second); if (n.find("_get") != std::string::npos) return toValue(s);
+    rfree(s); fromValue(s, a[k + 1]); return Value(0.0);
+}
+static std::vector<Value> gPool[64]; static int gNivel = 0; struct Nivel { Nivel() { gNivel++; } ~Nivel() { gNivel--; } };
+IMPL(Ed34d50) {   // (self, other, resultado, n, numero, RValue**)
+    uint32_t res = ARG(2), args = ARG(5); int argc = (int)ARG(3), id = (int)ARG(4);
+    if (id < 0 || id >= (int)gLName.size()) { warn1("funcion integrada desconocida"); ret32(c, res); return; }
+    const int kd = gLKind[id];
+#ifndef __vita__
+    if (gCuentaF >= 0 && G->frame == gCuentaF) gCuenta["  " + gLName[id] + " en " + (gFnStack.empty() ? "?" : XL_NAME[gFnStack.back()])]++;
+#endif
+    if (kd == 1 || kd == 2) { uint32_t v = LD32(args), a = LD32(v); double n = 0; if (rkind(v) == K_ARRAY && a) { n = LD32(a + 16); if (kd == 1) n = n ? LD32(LD32(a + 4)) : 0; } rfree(res); rraw(res, n); ret32(c, res); return; }
+    if (kd == 3) {
+        uint32_t t = newSlot(); ST32(t, newArr(t)); ST32(t + 12, K_ARRAY); for (int k = 0; k < argc; k++) { uint32_t e = arrLval(t, k); rcopy(e, LD32(args + 4 * k)); }
+        rfree(res); memcpy(P(res), P(t), 16); ST32(LD32(res) + 8, 0); gfree(t); ret32(c, res); return;
+    }
+    // string_length / string_char_at sobre la memoria del invitado: el cuadro de dialogo las llama ~3000 veces por
+    // fotograma y por el camino general cada llamada copiaba el texto entero (mismo resultado: por bytes, como fn_core)
+    static const bool sinRapido = getenv("YYC_SINRAPIDO"); if (!sinRapido && (kd == 5 || kd == 6) && argc >= 1 && rkind(LD32(args)) == K_STRING) {
+        uint32_t sb = LD32(LD32(args)); const char* t = sb && LD32(sb) ? P(LD32(sb)) : "";
+        if (kd == 5) { rfree(res); rraw(res, u8len(t)); ret32(c, res); return; }   // por caracteres UTF-8, como GameMaker 2
+        if (argc >= 2) { int i = (int)rreal(LD32(args + 4)); const char* q = t; for (int k = 1; k < i && *q; k++) { q++; while (((uint8_t)*q & 0xC0) == 0x80) q++; }
+            if (i >= 1 && (uint8_t)*q >= 0x80) { const char* e = q + 1; while (((uint8_t)*e & 0xC0) == 0x80) e++; rfree(res); rrawStr(res, std::string(q, e)); ret32(c, res); return; }
+            uint8_t ch = i >= 1 ? (uint8_t)*q : 0; rfree(res);   // letras sueltas ya preparadas (no se liberan nunca)
+            static uint32_t letra[256]; if (!letra[ch]) { uint32_t d = galloc(2); ST8(d, ch); uint32_t b = galloc(12); ST32(b, d); ST32(b + 4, 0x40000000u); ST32(b + 8, ch ? 1 : 0); letra[ch] = b; }
+            ST32(letra[ch] + 4, LD32(letra[ch] + 4) + 1); ST32(res, letra[ch]); ST32(res + 4, 0); ST32(res + 8, 0); ST32(res + 12, K_STRING); ret32(c, res); return; }
+    }
+    // collision_point contra un objeto sin instancias: nadie (el jugador prueba ~20 objetos por punto, casi todos ausentes)
+    if (kd == 7 && argc >= 3) { int t = (int)rreal(LD32(args + 8)); if (t >= 0 && t < (int)G->d.objects.size()) { bool hay = false; for (Instance* p : G->instancesOf(t)) if (p->alive) { hay = true; break; }
+        if (!hay) { rfree(res); rraw(res, -4); ret32(c, res); return; } } }
+    if ((kd == 8 || kd == 9) && argc >= 1) { const ViewState& v = G->views[std::clamp((int)rreal(LD32(args)), 0, 7)]; rfree(res); rraw(res, kd == 8 ? v.xview : v.yview); ret32(c, res); return; }
+    // draw_line con numeros reales: directo a gfx::line, como VS_FN(draw_line) en fn_momo.cpp (el fondo de stage06 traza ~1080 por fotograma)
+    if (gPuente && kd == 13 && argc >= 4) { uint32_t q[4]; bool ok = true; for (int k = 0; k < 4; k++) { q[k] = LD32(args + 4 * k); ok &= rkind(q[k]) == K_REAL; }
+        if (ok) { gfx::line((float)rreal(q[0]), (float)rreal(q[1]), (float)rreal(q[2]), (float)rreal(q[3]), G->drawColour, G->drawColour, (float)G->drawAlpha, 1); rfree(res); rfresh(res); ret32(c, res); return; } }
+    // consultas directas: misma respuesta que la funcion integrada, sin preparar argumentos ni recorrer instancia a instancia
+    if (gPuntos) {
+        if (kd == 7 && argc >= 5) { const int t = Value(rreal(LD32(args + 8))).ival(); if (t == -3 || (t >= 0 && t < (int)G->d.objects.size())) {
+            const double px = rreal(LD32(args)), py = rreal(LD32(args + 4)); const bool prec = toValue(LD32(args + 12)).truthy(), nome = toValue(LD32(args + 16)).truthy(); const Instance* yo = hostOf(ARG(0));
+            const int id2 = puntoEnObjeto(*G, yo, t, px, py, prec, nome);
+            if (gPuntos == 2) {   // comprobacion contra el recorrido de siempre
+                int de = -4; std::vector<Instance*> todas; if (t == -3) for (auto& p : G->insts) todas.push_back(p.get()); else todas = G->instancesOf(t);
+                for (Instance* i : todas) if (i->alive && !(nome && i == yo) && (prec ? G->pointInInstance(i, px, py) : G->rectInInstance(i, px, py, px, py, false))) { de = i->id; break; }
+                gPuntosN++; if (de != id2) { gPuntosMal++; warn1("PUNTO DISTINTO contra " + (t < 0 ? std::string("all") : G->d.objects[t].name) + " en " + cadena()); }
+            }
+            rfree(res); rraw(res, id2); ret32(c, res); return; } }
+        if (kd == 10 && argc >= 1 && rkind(LD32(args)) == K_REAL) { const double v = std::floor(rreal(LD32(args))); rfree(res); rraw(res, v); ret32(c, res); return; }
+        if (kd == 11 && argc >= 1 && rkind(LD32(args)) == K_REAL) { const int t = Value(rreal(LD32(args))).ival(); if (t >= 0) { const double v = t >= 100000 ? (G->findInstance(t) ? 1 : 0) : (G->firstOf(t) ? 1 : 0); rfree(res); rraw(res, v); ret32(c, res); return; } }
+        if (kd == 12 && argc >= 3) { const double v = lunaCasillaEn(toValue(LD32(args)), rreal(LD32(args + 4)), rreal(LD32(args + 8))); rfree(res); rraw(res, v); ret32(c, res); return; }
+    }
+    // argumentos en vectores reutilizados (uno por nivel de anidamiento): antes un vector nuevo en cada llamada
+    Instance *s = hostOf(ARG(0)), *o = hostOf(ARG(1));
+    std::vector<Value>& av = gPool[gNivel & 63]; av.clear();
+    for (int k = 0; k < argc; k++) av.push_back(toValue(LD32(args + 4 * k)));
+    Nivel nivel_;
+    Value r;
+    if (kd == 4) { gCtx.push_back({s, o}); r = porNombre(gLName[id], av); gCtx.pop_back(); } else r = callB(gLName[id].c_str(), gLFn[id], s, o, av);
+    rfree(res); fromValue(res, r); ret32(c, res);
+}
+// gml_Script_TestCollision recorre ~20 tipos de objeto por punto, casi todos sin nada ahi: una vuelta que no toca solo suma 1 al
+// indice. Se avanza hasta el primero que toca (o el final) y esa vuelta la hace el codigo original. Lo engancha tools/mixta/rapidas.py
+// al principio de cada vuelta (i, lista, x, y: RValue de sus variables). VS_SALTO=0 o save/sinrapidas: como antes; 2: comprobar.
+int gSalto = 1; static long gSaltoN = 0, gSaltoMal = 0;
+extern "C" void xl_colsalta(uint32_t vi, uint32_t va, uint32_t vx, uint32_t vy, uint32_t yo) {
+    if (!gSalto || !gPuntos || rkind(vi) != K_REAL || rkind(vx) != K_REAL || rkind(vy) != K_REAL || rkind(va) != K_ARRAY) return;
+    const uint32_t a = LD32(va); if (!a || !LD32(a + 16)) return;
+    const uint32_t h = LD32(a + 4), n = LD32(h), e = LD32(h + 4); const double i0 = rreal(vi), x = rreal(vx), y = rreal(vy); const int no = (int)G->d.objects.size();
+    if (!(i0 >= 0) || i0 != std::floor(i0) || i0 >= n) return;
+    const Instance* s = hostOf(yo); uint32_t i = (uint32_t)i0;
+    for (; i < n; i++) {
+        const uint32_t q = e + 16 * i; if (rkind(q) != K_REAL) break;
+        const int t = Value(rreal(q)).ival(); if (t < 0 || t >= no || puntoEnObjeto(*G, s, t, x, y, true, true) != -4) break;   // como el juego: precision exacta y sin contarse a si mismo
+        if (gSalto == 2) { gSaltoN++; for (Instance* p : G->instancesOf(t)) if (p->alive && p != s && G->pointInInstance(p, x, y)) { gSaltoMal++; warn1("SALTO DISTINTO contra " + G->d.objects[t].name); break; } }
+    }
+    if (i != (uint32_t)i0) ST64(vi, DQ((double)i));
+}
+static void yyg(CPU* c, const char* gn, const char* sig, char rt, BuiltinFn& fn, bool& tr) {
+    if (!tr) { fn = findBuiltin(gn); tr = true; }
+    uint32_t off = c->r[4] + 4, res = 0; Instance *s = gCtx.empty() ? nullptr : gCtx.back().self, *o = gCtx.empty() ? nullptr : gCtx.back().other; std::vector<Value> propio; std::vector<Value>& av = gPuente ? gPool[gNivel & 63] : propio; av.clear(); Nivel nivel_; int argc = 0;
+    for (const char* p = sig; *p; p++) switch (*p) {
+        case 'S': s = hostOf(LD32(off)); off += 4; break;
+        case 'O': o = hostOf(LD32(off)); off += 4; break;
+        case 'i': av.push_back(Value((double)(int32_t)LD32(off))); off += 4; break;
+        case 'L': av.push_back(Value((double)(int64_t)LD64(off))); off += 8; break;
+        case 'b': av.push_back(Value((LD32(off) & 255) ? 1.0 : 0.0)); off += 4; break;
+        case 'f': av.push_back(Value((double)BF(LD32(off)))); off += 4; break;
+        case 'd': av.push_back(Value(QD(LD64(off)))); off += 8; break;
+        case 's': av.push_back(Value::str(gstr(LD32(off)))); off += 4; break;
+        case 'R': res = LD32(off); off += 4; break;
+        case 'n': argc = (int)LD32(off); off += 4; break;
+        case 'a': { uint32_t a = LD32(off); off += 4; for (int k = 0; k < argc; k++) av.push_back(toValue(LD32(a + 4 * k))); break; }
+    }
+    Value r = callB(gn, fn, s, o, av);
+    if (rt == 'x') retD(c, r.num()); else if (rt == 'q') { fromValue(res, r); ret32(c, res); } else ret32(c, rt == 'i' ? (uint32_t)(int64_t)r.num() : 0);
+}
+#define YYGS(X) X(Ed19cc0, "instance_destroy", "SOna", 'v') X(Ed19d10, "instance_exists", "SOi", 'i') X(Ed19d70, "instance_number", "SOi", 'i') X(Ed66490, "event_inherited", "SO", 'v') \
+    X(Ed60f50, "draw_sprite_ext", "Siifffffif", 'v') X(Ed60ee0, "draw_sprite", "Siiff", 'v') X(Ed61000, "draw_sprite_part", "Siiffffff", 'v') X(Ed60e10, "draw_self", "S", 'v') \
+    X(Ed70460, "draw_set_alpha", "f", 'v') X(Ed704a0, "draw_set_colour", "i", 'v') X(Ed610c0, "make_colour_rgb", "iii", 'i') X(Ed56930, "point_direction", "ffff", 'x') X(Ed56a00, "random_range", "dd", 'x') \
+    X(Ed56230, "abs", "d", 'x') X(Ed56250, "cos", "d", 'x') X(Ed562b0, "max", "Rna", 'q') X(Ed565f0, "min", "Rna", 'q') X(Ed701b0, "draw_rectangle", "ffffb", 'v') \
+    X(Ed71e00, "shader_set", "i", 'v') X(Ed71dc0, "shader_reset", "", 'v') X(Ed6b840, "ini_write_real", "ssd", 'v') X(Ed6b7e0, "ini_read_real", "ssd", 'x') X(Ed6b680, "ini_open", "s", 'v') \
+    X(Ed60ec0, "draw_set_font", "i", 'v') X(Ed60ed0, "draw_set_halign", "i", 'v') X(Ed6e370, "keyboard_check", "i", 'i') X(Ed72d50, "surface_reset_target", "", 'v') X(Ed610e0, "surface_set_target", "i", 'v') \
+    X(Ed610f0, "draw_clear", "i", 'v') X(Ed19db0, "room_goto_next", "", 'v') X(Ed19b00, "game_end", "", 'v') X(Ed60e00, "colour_get_red", "L", 'i') X(Ed60de0, "colour_get_green", "L", 'i') X(Ed60dc0, "colour_get_blue", "L", 'i')
+// las mas llamadas, sin pasar por Value (mismo resultado que en fn_momo.cpp)
+static inline __attribute__((always_inline)) bool puenteYa(CPU* c, const char* n) {
+    if (!strcmp(n, "abs")) { retD(c, std::fabs(DARG(0))); return true; }
+    if (!strcmp(n, "cos")) { retD(c, std::cos(DARG(0))); return true; }
+    if (!strcmp(n, "draw_set_alpha")) { G->drawAlpha = (double)BF(ARG(0)); ret32(c, 0); return true; }
+    if (!strcmp(n, "draw_set_colour")) { if ((int32_t)ARG(0) < 0) return false; G->drawColour = ARG(0) & 0xFFFFFF; ret32(c, 0); return true; }
+    return false;
+}
+#define YYG(sym, n, sig, rt) IMPL(sym) { if (gPuente && puenteYa(c, n)) return; static BuiltinFn f; static bool t; yyg(c, n, sig, rt, f, t); }
+YYGS(YYG)
+
+// ---- ejecutar eventos y scripts
+static std::vector<double> gPerfUs; static std::vector<int> gPerfN; static int gPerfFrames = 0;   // gYycPerf: tiempo de cada evento o script llamado desde el motor
+#ifndef __vita__
+// YYC_DRAWPURO=1 (PC): que eventos Draw cambian el estado del juego (variables de todas las instancias con textos y arrays,
+// globales, campos del motor, numero aleatorio). Los que nunca lo cambian se pueden saltar en los fotogramas sin dibujo.
+static uint64_t hval(uint64_t h, uint32_t a, int prof) {
+    const uint32_t k = rkind(a); h = h * 1099511628211ull ^ k;
+    if (k == K_REAL || k == K_INT64 || k == K_INT32 || k == K_BOOL || k == K_PTR) h = h * 1099511628211ull ^ LD64(a);
+    else if (k == K_STRING) { for (const char* t = cstr(a); *t; t++) h = h * 1099511628211ull ^ (uint8_t)*t; }
+    else if (k == K_ARRAY && LD32(a)) { const uint32_t b = LD32(a), nr = LD32(b + 16), rows = LD32(b + 4); h = h * 1099511628211ull ^ nr;
+        if (prof < 3) for (uint32_t r = 0; r < nr; r++) { const uint32_t n = LD32(rows + 8 * r), e = LD32(rows + 8 * r + 4); h = h * 1099511628211ull ^ n; for (uint32_t j = 0; j < n; j++) h = hval(h, e + 16 * j, prof + 1); } }
+    return h;
+}
+static uint64_t hashTodo() {
+    uint64_t h = G->stateHash();
+    for (auto& p : G->insts) if (p->alive) for (uint32_t s = 0; s < NCAS; s++) if (uint32_t a = slotPeek(p.get(), s)) h = hval(h * 31 + s, a, 0);
+    for (size_t s = 0; s < gGlobalSlots.size(); s++) if (gGlobalSlots[s]) h = hval(h * 31 + s, gGlobalSlots[s], 0);
+    if (G->rng) { std::mt19937 r2 = *G->rng; h = h * 1099511628211ull ^ r2(); }
+    return h * 1099511628211ull ^ G->insts.size();
+}
+static std::map<std::string, std::pair<int, int>> gDrawPuro;   // nombre -> (llamadas, cambios)
+#endif
+static double gPeorUs = 0; static int gPeorFn = -1;
+std::string yycPeorEvento(bool limpia) {
+    if (gPeorFn < 0) return ""; char b[160]; std::snprintf(b, sizeof b, " | peor evento %s %.1f ms", XL_NAME[gPeorFn] + 4, gPeorUs / 1000); if (limpia) { gPeorUs = 0; gPeorFn = -1; } return b;
+}
+Value yycCall(Game&, int fn, Ctx& x, Value* args, int argc) {
+    if (fn < 0 || fn >= XL_N) return Value();
+#ifndef __vita__
+    static const bool puro = getenv("YYC_DRAWPURO"); struct Puro { int fn = -1; uint64_t h0 = 0; ~Puro() { if (fn >= 0) { auto& e = gDrawPuro[XL_NAME[fn]]; e.first++; e.second += hashTodo() != h0; } } } puro_;
+    if (puro && !gDepth && strstr(XL_NAME[fn], "_Draw_")) { puro_.fn = fn; puro_.h0 = hashTodo(); }
+#endif
+    const bool med = gYycPerf && !gDepth; const double t0 = med ? momoNowUs() : 0;
+    struct Med { bool on; int fn; double t0; ~Med() { if (!on) return; if (gPerfUs.empty()) { gPerfUs.assign(XL_N, 0); gPerfN.assign(XL_N, 0); } const double dt = momoNowUs() - t0; gPerfUs[fn] += dt; gPerfN[fn]++; if (dt > gPeorUs) { gPeorUs = dt; gPeorFn = fn; } } } med_{med, fn, t0};
+    gCtx.push_back({x.self, x.other}); Value r;
+    uint32_t gs = guestOf(x.self), go = guestOf(x.other ? x.other : x.self);
+    if (!strncmp(XL_NAME[fn], "gml_Script_", 11)) {
+        uint32_t res = newSlot(), arr = galloc(4 * (argc + 1));
+        for (int k = 0; k < argc; k++) { uint32_t a = galloc(16); fromValue(a, args[k]); ST32(arr + 4 * k, a); }
+        uint32_t a[5] = {gs, go, res, (uint32_t)argc, arr}; runFn(fn, a, 5); r = toValue(res);
+        for (int k = 0; k < argc; k++) { uint32_t p = LD32(arr + 4 * k); rfree(p); gfree(p); }
+        gfree(arr); rfree(res); gfree(res);
+    } else { uint32_t a[2] = {gs, go}; runFn(fn, a, 2); }
+    gCtx.pop_back(); return r;
+}
+static bool loadImage(std::string& err) {
+    FILE* f = fopen(gYycExe.c_str(), "rb"); if (!f) { err = "no se puede abrir " + gYycExe; return false; }
+    std::vector<uint8_t> h(4096); size_t n = fread(h.data(), 1, h.size(), f);
+    auto u32 = [&](uint32_t o) { uint32_t v = 0; if (o + 4 <= n) memcpy(&v, &h[o], 4); return v; };
+    uint32_t pe = u32(60);
+    if (u32(pe) != 0x4550 || (u32(pe + 4) & 0xffff) != 0x14c || u32(pe + 52) != 0x400000) { err = "no es el ejecutable de Windows esperado"; fclose(f); return false; }
+    gmem = (uint8_t*)calloc(1, WSIZE); if (!gmem) { err = "sin memoria para el invitado"; fclose(f); return false; }
+    gmemb = (uint8_t*)((uintptr_t)gmem - WBASE);
+    uint32_t ns = u32(pe + 4) >> 16, so = pe + 24 + (u32(pe + 20) & 0xffff);
+    for (uint32_t k = 0; k < ns; k++) {
+        uint32_t vs = u32(so + 40 * k + 8), va = 0x400000 + u32(so + 40 * k + 12), rs = u32(so + 40 * k + 16), ro = u32(so + 40 * k + 20), m = std::min(vs, rs);
+        if (va < WBASE || va + m > 0x13d8000) continue;
+        fseek(f, ro, SEEK_SET); if (fread(P(va), 1, m, f) != m) { err = "lectura incompleta"; fclose(f); return false; }
+    }
+    fclose(f);
+    if (gstr(LD32(VARTAB)) != "absorber" || gstr(LD32(FUNTAB)) != "collision_point") { err = "version del juego distinta de la esperada"; return false; }
+    return true;
+}
+bool yycOn() { return gOn; }
+extern bool gMomoDraw;
+bool yycInit(Game& g, std::string& err) {
+    G = &g; if (!loadImage(err)) return false;
+    if (const char* r = getenv("VS_RAPIDAS")) xl_rapidas = atoi(r);
+    if (const char* r = getenv("VS_PUENTE")) gPuente = atoi(r) != 0;
+    if (const char* r = getenv("VS_SALTO")) gSalto = atoi(r);
+    if (const char* r = getenv("VS_PUNTOS")) gPuntos = atoi(r);
+    if (const char* r = getenv("VS_DIRECTA")) gDirecta = atoi(r) != 0;
+    if (getenv("YYC_PERF")) { gYycPerf = true; gYycLentoUs = atof(getenv("YYC_PERF")); }   // YYC_PERF=2 (o save/yycperfil con un 2): tambien cada funcion integrada (cuesta mucho en la Vita)
+    gVtable = galloc(64); for (int k = 0; k < 8; k++) ST32(gVtable + 4 * k, 0x03ff8100u + 4 * k);
+    ST32(gVtable + 4, MAGIC_GETREF);
+    gGlobalBlk = galloc(112); ST32(gGlobalBlk, gVtable); ST32(PGLOBAL, gGlobalBlk); gZero = galloc(16);
+    for (int i = 0; i < XL_N; i++) gFnByName[XL_NAME[i]] = i;
+    static const char* extra[] = {"view_camera", "view_surface_id", "os_type", "display_aa", "sprite_xoffset", "sprite_yoffset"};
+    static const char* juego[] = {"col_ar", "array", "volume", "decode_array", "arr", "pnx", "skill_a", "list", "default"};   // del juego, sin casilla fija
+    auto en = [](const char* const* l, size_t m, const std::string& n) { for (size_t k = 0; k < m; k++) if (n == l[k]) return true; return false; };
+    int k = 0; gVarName.resize(3100);
+    for (uint32_t p = VARTAB; p < VAREND; p += 8, k++) {
+        std::string n = gstr(LD32(p)); uint32_t id = LD32(p + 4);
+        if (id == 0xffffffffu && en(juego, 9, n)) { static int s = 3000; id = s++; gVarName[id] = n; gSlotByName[n] = (int)id; ST32(p + 4, 100000 + id); continue; }
+        if (id != 0xffffffffu) { if (id < gVarName.size()) gVarName[id] = n; gSlotByName[n] = (int)id; continue; }
+        int bv = builtinVarByName(n); if (!bv && !en(extra, 6, n)) logf("[yyc] variable integrada sin soporte: %s\n", n.c_str());
+        ST32(p + 4, (uint32_t)gBName.size()); gBName.push_back(n); gBv.push_back(bv);
+    }
+    for (auto& q : gSlotByName) if (q.second >= (int)NCAS && gDirecta) { gDirecta = false; logf("[yyc] casilla %d fuera de las tablas: tablas apagadas\n", q.second); }
+    if (gDirecta) if (uint32_t t = tablaNueva()) { ST32(gGlobalBlk + 4, t); gTabUso++; gGlobalSlots.resize(NCAS); for (uint32_t s = 0; s < NCAS; s++) gGlobalSlots[s] = t + 16 * s; }
+    int nf = 0, ok = 0;
+    for (uint32_t p = FUNTAB; p < FUNEND; p += 8, nf++) {
+        std::string n = gstr(LD32(p)); ST32(p + 4, (uint32_t)nf); gLName.push_back(n); gLFn.push_back(findBuiltin(n));
+        int kd = n == "array_length_1d" ? 1 : n == "array_height_2d" ? 2 : n == "@@NewGMLArray@@" ? 3 : n.rfind("variable_", 0) == 0 ? 4 : n == "string_length" ? 5 : n == "string_char_at" ? 6 : n == "collision_point" ? 7 : n == "camera_get_view_x" ? 8 : n == "camera_get_view_y" ? 9 : n == "floor" ? 10 : n == "instance_exists" ? 11 : n == "tilemap_get_at_pixel" ? 12 : n == "draw_line" ? 13 : 0; gLKind.push_back(kd);
+        if (kd || gLFn.back()) ok++; else logf("[yyc] falta la funcion integrada %s\n", n.c_str());
+    }
+    { static std::vector<uint8_t> t; t.assign(gLKind.begin(), gLKind.end()); xl_lkind = t.data(); xl_nlkind = (uint32_t)t.size(); }
+#define CHK(sym, n, sig, rt) if (!findBuiltin(n)) logf("[yyc] falta la funcion integrada (directa) %s\n", n);
+    YYGS(CHK)
+    gOn = true; gMomoDraw = true;
+    static const char* kEv[] = {"Create", "Destroy", "Alarm", "Step", "Collision", "Keyboard", "Mouse", "Other", "Draw", "KeyPress", "KeyRelease", "Trigger", "CleanUp", "Gesture", "PreCreate"};
+    int ne = 0, nm = 0, nr = 0, nx = 0; uint32_t mx = 100000;
+    for (auto& o : g.d.objects) for (auto& e : o.events) {
+        std::string n = "gml_Object_" + o.name + "_" + (e.type >= 0 && e.type < 15 ? kEv[e.type] : "?") + "_" + std::to_string(e.sub); auto it = gFnByName.find(n);
+        if (it != gFnByName.end()) { e.code = YYC_CODE_BASE + it->second; ne++; } else if (nm++ < 10) logf("[yyc] evento sin funcion: %s\n", n.c_str());
+    }
+    for (auto& s : g.d.scripts) { auto it = gFnByName.find(s.name.rfind("gml_Script_", 0) == 0 ? s.name : "gml_Script_" + s.name); if (it != gFnByName.end()) s.code = YYC_CODE_BASE + it->second; }
+    for (auto& r : g.d.rooms) {
+        r.code = -1; int c0 = 1 << 30; for (auto& i : r.insts) if (i.code >= 0) c0 = std::min(c0, i.code);   // el numero del nombre cuenta desde el primero de la sala
+        for (auto& i : r.insts) {
+            mx = std::max(mx, i.id); if (i.code < 0) continue;
+            auto it = gFnByName.find("gml_RoomCC_" + r.name + "_" + std::to_string(i.code - c0) + "_Create");
+            if (it != gFnByName.end()) { i.code = YYC_CODE_BASE + it->second; nr++; } else { if (nx++ < 5) logf("[yyc] instancia con codigo sin funcion: %s %d\n", r.name.c_str(), i.code); i.code = -1; }
+        }
+    }
+    if ((int)mx >= g.nextId) g.nextId = (int)mx + 1;
+    logf("[yyc] funciones %d; integradas %d; legacy %d/%d; eventos %d (sin funcion %d); instancias con codigo %d (sin funcion %d)\n", XL_N, (int)gBName.size(), ok, nf, ne, nm, nr, nx);
+    return true;
+}
+void yycDumpState(int frame) {   // VS_DUMPYY=cuadro [VS_DUMPOBJ=objeto: con sus variables]
+    void yycGlobalList(const char*); if (const char* q = getenv("VS_GLOBALES")) yycGlobalList(q);   // y globales que contengan q
+    const char* q = getenv("VS_DUMPOBJ");
+    for (auto& p : G->insts) {
+        Instance* i = p.get(); if (!i->alive || (q && G->d.objects[i->obj].name != q)) continue;
+        logf("[estado] %d %s x %.3f y %.3f spr %d img %.2f vis %d prof %.0f\n", frame, G->d.objects[i->obj].name.c_str(), (double)i->x, (double)i->y, i->sprite, (double)i->image_index, (int)i->visible, (double)i->depth);
+        if (q) for (uint32_t s = 0; s < NCAS; s++) if (uint32_t a = slotPeek(i, s)) logf("   %s = %s\n", s < gVarName.size() ? gVarName[s].c_str() : "?", rkind(a) == K_ARRAY ? "[array]" : rstr(a).c_str());
+    }
+}
+void yycHangReport(char* out, size_t cap) {   // lo llama el vigilante desde otro hilo cuando el bucle principal se para: sin cerrojos ni memoria nueva
+    size_t o = 0; out[0] = 0;
+    size_t n = gFnStack.size(); if (n > 64) n = 64;
+    const int* st = gFnStack.data();
+    for (size_t i = 0; i < n && o + 4 < cap; i++) { int f = st[i]; if (f < 0 || f >= XL_N) break; int w = std::snprintf(out + o, cap - o, "%s%s", o ? " > " : "", XL_NAME[f]); if (w < 0) break; o += (size_t)w; }
+    if (o >= cap) o = cap - 1;
+    std::snprintf(out + o, cap - o, "%s | importacion %s | ultima integrada %s | profundidad %d", n ? "" : "(fuera del GML)", gImp ? gImp : "?", gLast ? gLast : "?", gDepth);
+}
+void yycReport() {
+#ifndef __vita__
+    for (auto& [n, e] : gDrawPuro) logf("[drawpuro] %-40s llamadas %6d cambian el estado %6d\n", n.c_str(), e.first, e.second);
+    { std::vector<std::pair<int, std::string>> v; for (auto& [k, n] : gCuenta) v.push_back({n, k}); std::sort(v.rbegin(), v.rend()); for (size_t k = 0; k < v.size() && k < 2000; k++) logf("[cuenta] %6d %s\n", v[k].first, v[k].second.c_str()); }
+#endif
+    if (xl_rapidas == 2) logf("[atajos] %u llamadas comprobadas, %u por el atajo\n", xl_rap_n[0], xl_rap_n[1]);
+    if (gSalto == 2) logf("[salto] %ld vueltas saltadas y comprobadas, %ld distintas\n", gSaltoN, gSaltoMal);
+    if (gPuntos == 2) logf("[puntos] %ld consultas comprobadas, %ld distintas\n", gPuntosN, gPuntosMal);
+    logf("[tablas] %s: %d creadas, %d en uso, maximo %d\n", gDirecta ? "directas" : "apagadas", gTabN, gTabUso, gTabMax);
+    logf("[yyc] avisos distintos: %d; monton %u KiB\n", (int)gWarned.size(), (gHeapTop - ARENA) / 1024); }
+uint64_t yycHashSlots(uint64_t h, const Instance* i) {
+    for (uint32_t s = 0; s < NCAS; s++) if (uint32_t a = slotPeek(i, s)) { uint32_t k = rkind(a); if (k == K_UNDEF) continue; h = h * 1099511628211ull ^ (s * 31 + k); if (k == K_REAL || k == K_INT64) h = h * 1099511628211ull ^ LD64(a);
+#ifndef __vita__
+        else h = hval(h, a, 0);   // textos y arrays, con su contenido
+#endif
+    }
+    return h;
+}
+uint64_t yycHashGlobales(uint64_t h) {
+#ifndef __vita__
+    for (uint32_t s = 0; s < gGlobalSlots.size(); s++) if (gGlobalSlots[s] && rkind(gGlobalSlots[s]) != K_UNDEF) h = hval(h * 31 + s, gGlobalSlots[s], 0);
+#endif
+    return h;
+}
+void yycPerfFrame(int frame) {   // cada 300 fotogramas: los 10 que mas tiempo llevan, en ms por fotograma
+    if (!gYycPerf || gPerfUs.empty()) return; ++gPerfFrames; if (frame < 0 ? gPerfFrames < 30 : gPerfFrames < 300) return;   // frame < 0: cerrar ya (fin de un punto del recorrido)
+    std::vector<int> o; for (int k = 0; k < XL_N; k++) if (gPerfN[k]) o.push_back(k);
+    std::sort(o.begin(), o.end(), [](int a, int b) { return gPerfUs[a] > gPerfUs[b]; });
+    double tot = 0; for (int k : o) tot += gPerfUs[k];
+    std::string s; char b[160]; for (size_t k = 0; k < o.size() && k < 14; k++) { std::snprintf(b, sizeof b, " | %s %.2f ms (%d)", XL_NAME[o[k]] + 4, gPerfUs[o[k]] / 1000 / gPerfFrames, gPerfN[o[k]] / gPerfFrames); s += b; }
+    logf("[yycperf] f%d %s total %.2f ms/fotograma%s\n", frame, G->d.rooms[G->room].name.c_str(), tot / 1000 / gPerfFrames, s.c_str());
+    if (!gBPerf.empty()) { std::vector<std::pair<double, std::string>> v; for (auto& [k, q] : gBPerf) v.push_back({q.first, k}); std::sort(v.rbegin(), v.rend()); s.clear();
+      for (size_t k = 0; k < v.size() && k < 8; k++) { std::snprintf(b, sizeof b, " | %s %.2f ms (%d)", v[k].second.c_str(), v[k].first / 1000 / gPerfFrames, gBPerf[v[k].second].second / gPerfFrames); s += b; }
+      logf("[yycperf]   integradas%s\n", s.c_str()); gBPerf.clear(); }
+    {   // reparto del fotograma por fases del motor, y cuanto de cada mitad son eventos del juego
+        extern double gFasePunto[24]; double ev[2] = {0, 0}; int nev[2] = {0, 0};
+        for (int k = 0; k < XL_N; k++) if (gPerfN[k]) { int d = strstr(XL_NAME[k], "_Draw_") != nullptr; ev[d] += gPerfUs[k]; nev[d] += gPerfN[k]; }
+        double c0 = momoNowUs(); for (int k = 0; k < 200; k++) { volatile double x = momoNowUs(); (void)x; } double reloj = (momoNowUs() - c0) / 201;
+        static const char* nom[24] = {"begin", "alarmas", "teclado", "step", "movim", "fuera", "choques", "endstep", "-", "part+vistas+audio", "purga", "-", "pre", "fondos", "ev.draw", "defecto", "tiles", "part", "end", "superf+post", "gui", "envio", "orden", "otros"};
+        s.clear(); for (int k = 0; k < 24; k++) { if (gFasePunto[k] / 1000 / gPerfFrames >= 0.02) { std::snprintf(b, sizeof b, "%s %s %.2f", k == 12 ? " ||" : "", nom[k], gFasePunto[k] / 1000 / gPerfFrames); s += b; } gFasePunto[k] = 0; }
+        logf("[fases] eventos logica %.2f ms (%d) dibujo %.2f ms (%d) | reloj %.2f us |%s\n", ev[0] / 1000 / gPerfFrames, nev[0] / gPerfFrames, ev[1] / 1000 / gPerfFrames, nev[1] / gPerfFrames, reloj, s.c_str());
+    }
+    std::fill(gPerfUs.begin(), gPerfUs.end(), 0); std::fill(gPerfN.begin(), gPerfN.end(), 0); gPerfFrames = 0;
+}
+bool yycGlobalGet(int, double&) { return false; }
+bool yycGlobalSet(int, double) { return false; }
+// Luna Nights (pruebas): variable global por nombre (global.hp ...). Devuelve false si no existe o no es un numero.
+static uint32_t globalSlot(const std::string& n) { auto it = gSlotByName.find(n); if (it == gSlotByName.end() || (size_t)it->second >= gGlobalSlots.size()) return 0; uint32_t s = gGlobalSlots[it->second]; return s && rkind(s) != K_UNDEF ? s : 0; }
+bool yycGlobalGetN(const std::string& n, double& v) { uint32_t s = globalSlot(n); if (!s || rkind(s) == K_STRING || rkind(s) == K_ARRAY) return false; v = rreal(s); return true; }
+bool yycGlobalSetN(const std::string& n, double v) { uint32_t s = globalSlot(n); if (!s || rkind(s) == K_STRING || rkind(s) == K_ARRAY) return false; rfree(s); rraw(s, v); return true; }
+void yycGlobalList(const char* filtro) { for (auto& [n, i] : gSlotByName) if ((size_t)i < gGlobalSlots.size() && gGlobalSlots[i] && rkind(gGlobalSlots[i]) != K_UNDEF && n.find(filtro) != std::string::npos) logf("[global] %s = %s%c", n.c_str(), rkind(gGlobalSlots[i]) == K_ARRAY ? "[array]" : rstr(gGlobalSlots[i]).c_str(), 10); }
+} // namespace vs

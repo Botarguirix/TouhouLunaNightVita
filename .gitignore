@@ -1,0 +1,5 @@
+work/
+build/
+tools/local.env
+__pycache__/
+*.pyc
