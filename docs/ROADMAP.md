@@ -10,7 +10,7 @@ Todas las medidas son a 444 MHz de CPU y 222 MHz de GPU.
 
 - ✅ Menús, partida nueva, introducción, diálogos, caminar y cuestas.
 - ✅ **Bloqueo principal resuelto:** la entrada a stage02 ya no se cae. El recorrido stage00 → stage02 terminó entero (77 puntos).
-- ✅ **Las siete zonas van a 60: 156 de 156 puntos**; stage00 a stage05 (sin perfilador, instalaciones 38 a 40).
+- 🟡 **Con Sakuya en movimiento (instalaciones 47-49): 131 de 156 puntos limpios a 60.** 25 pierden fotogramas de dibujo y 6 bajan de 60 pasos/s: la biblioteca de stage02 (x 4880) a 52-59, stage04 1040,671 y stage05 4880,1727 a 59. 0 avisos, 0 cierres. Con Sakuya quieta eran 156 de 156 (instalaciones 38-44).
 - ✅ **stage06 llega a 60** en sus 17 puntos con el fondo recortado (1.18).
 - 🟡 En PC se recorren los 156 puntos sin caídas ni carteles que paren el juego.
 
@@ -84,7 +84,7 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 | 1.7 | Atajo del cuadro de texto | ⬜ | ~9 ms. Baja prioridad: los diálogos pueden ir por debajo de 60 |
 | 1.8 | Pasos/s en el registro | ✅ | En `[perf]` y `[recorrido]` |
 | 1.9 | Saltar, atacar y lanzar cuchillos en la Vita | 🟡 | Saltar y atacar, vistos en PC |
-| 1.10 | Parada del tiempo | ⬜ | Primero en PC |
+| 1.10 | Parada del tiempo | 🔶 | Botón A (`p_button02`). El jugador lo anula mientras `global.exitem_B` sea 0; forzándolo a 1 funciona entero en PC (STOP, mundo gris, reloj). En partida nueva solo lo pone a 1 una compra en la tienda de Nitori (`purchase_Step`) o cargar partida (`save_temp[109]`). Ruta automática hasta el reloj, el evento de 6304,2000 y la tienda: hecha, pero `exitem_B` sigue en 0. Falta saber si el juego original pide algo más o es un fallo del motor (probar en Steam) |
 | 1.11 | Siluetas y superficies vacías (`gpu_set_fog`, `draw_surface_general`) y los 3 shaders | ⬜ | Hoy no hacen nada |
 | 1.13 | Que el recorrido no se pare con diálogos ni carteles, y medir el final de stage02 | ✅ | El recorrido quita diálogos y objetos que recoger, y pasa solo la introducción |
 | 1.14 | Enemigos caros de stage02: `NSenemy_0_41` (Step) y `NSenemy_0_44` (Draw) | 🔶 | Hecho ✅: `NSenemy_0_41` de 9,4 a 5,2 ms por fotograma con consultas de choque directas (`gPuntos` en `yyc.cpp`, `puntoEnObjeto` en `runtime.cpp`). Se apagan con `save/sinrapidas` o `VS_PUNTOS=0`; `VS_PUNTOS=2` comprueba (1.319.000 consultas, 0 distintas). Falta: `NSenemy_0_44` (dibujo, 3,9 ms). Sin cambiar daño ni choques |
@@ -93,7 +93,8 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 | 1.17 | Parón de unos 470 ms, todo en el dibujo, sin cargar texturas ni compilar shaders | ⬜ | Visto dos veces en 5 recorridos (instalaciones 36 a 40): stage02 6800,991 (37) y stage06 2000,671 (40). Causa desconocida; falta descartar que lo provoquen las consultas del agente de pruebas cada 55 s |
 | 1.18 | Fondo de stage06: `stage06_back_line2` y `stage06_back_line` (30 y 30 objetos) | ✅ | `draw_line` directo (49 → 52) y **recorte**: se dibuja uno de cada dos haces de `stage06_back_line2` (1080 → 540 líneas; `gRecorte` en `yyc.cpp`, `VS_RECORTE=0` o `save/sinrapidas` lo apagan). Instalación 44: 17 de 17 a 60, lógica 7,2 + dibujo 8,9 ms (margen justo: ~16 ms de 16,7). En PC solo cambian las 15 piezas del fondo no dibujadas; ningún otro objeto |
 | 1.19 | Pasos de lógica sueltos de 29 a 52 ms (instalaciones 39 y 40) | ✅ | No son del juego: los cuatro caen en el fotograma siguiente al salto del recorrido a otro punto |
-| 1.12 | Primer jefe: PC y luego Vita | ⬜ | Fotogramas perdidos y peor fotograma |
+| 1.12 | Jefes: PC y luego Vita | 🔶 | PC: los 8 (`NSenemy_0_08` Meiling, `0_12` Marisa, `0_28` Patchouli, `0_46` Remilia, `0_60` Nitori, `0_0a` y `0_1a` Reimu, `0_3a` Cirno) salen y pelean con 0 avisos. Peor: Patchouli, 238 ms en una recarga de sala. Vita, instalación 45, con Sakuya en movimiento: Meiling, Reimu (las dos fases) y Cirno a 60; Marisa, Patchouli, Remilia y Nitori a 57-58 pasos/s, con un 20-43 % de fotogramas sin dibujar. La lógica sube a 11-13 ms (antes 7-8). 0 avisos, 0 cierres |
+| 1.20 | Teclas al azar en las pruebas | ✅ | No marcaban `vk_anykey`, y `input_task` solo lee las teclas si hay alguna pulsada: Sakuya no hacía nada en ninguna medida. Corregido; con mando (la Vita) también pulsan los botones. El recorrido de 156 puntos aguanta en PC con Sakuya activa (0 avisos). Nueva referencia: huellas `e9894a6aab`, imágenes `6c9eae5288` |
 
 ### Fase 2 · Todo el juego en PC 🔶
 
@@ -134,9 +135,10 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 
 ## Próximos pasos
 
-1. Jefes, parada del tiempo y una partida jugada de verdad.
-2. El parón suelto de 470 ms (1.17). El coste directo del humo sigue sin medir.
-3. Parada del tiempo y primer jefe.
+1. Lógica de stage02 con Sakuya activa (biblioteca x 4880: 11 ms y 52 pasos/s) y de los jefes de stage02 a stage04.
+2. Parada del tiempo: ver qué pone `exitem_B` en el juego original.
+3. El parón suelto de 470 ms (1.17). El coste directo del humo sigue sin medir.
+4. Fotogramas sin dibujar en stage00 (12-35 %) y stage05 4880,1727 (50 %).
 
 ## Reglas del proyecto
 
@@ -164,6 +166,7 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 13-12 | Intento de conexión con la .63: emparejamiento sin completar | – |
 | 21-12 | Framebuffers por tamaño y superficies huérfanas liberadas; stage02 sin caída | ✅ |
 | 21-12 | Consola asignada: la de Carrion (antes, la .63) | – |
+| 21-12 | Teclas al azar arregladas (Sakuya estaba quieta en todas las medidas); jefes en PC sin avisos; parada del tiempo localizada (reloj de Nitori) | 🔶 PC |
 | 21-12 | Recorte del fondo de stage06: 17 de 17 a 60 pasos/s | ✅ medido |
 | 21-12 | draw_line directo: stage06 de 49 a 52 pasos/s | ✅ medido |
 | 21-12 | Los 156 puntos medidos sin perfilador: 139 a 60 pasos/s; los 17 de stage06, de 44 a 49 | ✅ medido |
@@ -177,3 +180,5 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 21-12 | Atajos de 16 funciones de valores: stage00 de 18 a 22 puntos buenos de 28 | ✅ medido |
 | 21-12 | Recorrido sin diálogos ni carteles, perfil por punto; nombres nuevos en cada subida de prueba | ✅ |
 | 21-12 | Roadmap rehecho con las reglas de `_VitaComun`. Corregido: decía que stage00 iba "casi todo a 60" | – |
+| 21-12 | Recorrido de 156 puntos con Sakuya en movimiento (47-49): 131 limpios, 6 por debajo de 60. Jefes (45). Causa de la parada del tiempo (`exitem_B`). LiveArea con arte propio (46, fuera de git) | ✅ medido |
+| 21-12 | Atajos de `collision_circle` (cuchillos), `draw_rectangle` (agua) y `draw_sprite_ext`: PC idéntico; Vita 50-51 sin mejora clara por el ruido. Azar del juego fijo en la Vita (`save/det`): dos pasadas (52-53) casi idénticas. Falta: la misma pasada con `sinrapidas` para medir lo que ganan | 🔶 |

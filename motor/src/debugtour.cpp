@@ -127,8 +127,24 @@ void monkeyStep(Game& g) {
     if (!gMkKeys.empty()) {   // cada tecla: 1 de cada 12 frames empieza a pulsarse, de 2 a 40 frames (cargar la parada del tiempo)
         static int hold[16] = {};
         auto setKey = [&](int kc, bool on) { in.down[kc] = on; in.pressed[kc] = on && !in.prev[kc]; in.released[kc] = !on && in.prev[kc]; };
+        // Luna Nights: al entrar en una sala input_task pone ignore_A y no lee nada hasta que se suelta todo (y las teclas al
+        // azar casi nunca estan todas sueltas a la vez): los 20 primeros frames de cada sala, nada pulsado
+        static int sala = -1, desde = 0; if (g.room != sala) { sala = g.room; desde = g.frame; }
+        static int quieto = std::getenv("VS_MKQUIETO") ? std::atoi(std::getenv("VS_MKQUIETO")) : 20;
+        if (g.frame - desde < quieto) { for (size_t k = 0; k < gMkKeys.size() && k < 16; k++) { hold[k] = 0; setKey(gMkKeys[k], false); } setKey(37, false); setKey(39, false); return; }
         for (size_t k = 0; k < gMkKeys.size() && k < 16; k++) { if (hold[k] > 0) hold[k]--; else if (mkRand() % 12 == 0) hold[k] = 2 + (int)(mkRand() % 40); setKey(gMkKeys[k], hold[k] > 0); }
         setKey(37, gMk.dir < 0); setKey(39, gMk.dir > 0);
+        // vk_anykey / vk_nokey como en inputBeginFrame: sin esto, en las salas de juego input_task (que solo lee las teclas si
+        // keyboard_check(vk_anykey)) no veia nada y Sakuya no se movia en ninguna medida con monkey
+        { bool any = false; for (int k = 2; k < 256; k++) any |= in.down[k]; setKey(1, any); in.down[0] = !any; }
+        if (in.gpConnected) {   // con mando (la Vita) el juego no mira el teclado: los mismos botones en el mando (config.ini: Z, X, A, S
+            // = b00..b03 = botones 0..3; flechas = cruceta 14 y 15). Lo que el jugador pulse de verdad se respeta.
+            static bool ant[16] = {}, mio[16] = {}; bool now[16] = {}, real[16] = {};
+            for (int k = 0; k < 16; k++) { real[k] = in.gpBtn[k] && !mio[k]; now[k] = real[k]; }   // en PC nadie rescribe el mando: lo puesto por monkey no es del jugador
+            const int kc[4] = {90, 88, 65, 83}; for (int b = 0; b < 4; b++) now[b] = now[b] || in.down[kc[b]];
+            now[14] = now[14] || in.down[37]; now[15] = now[15] || in.down[39];
+            for (int k = 0; k < 16; k++) { in.gpBtn[k] = now[k]; mio[k] = now[k] && !real[k]; in.gpPressed[k] = now[k] && !ant[k]; in.gpReleased[k] = !now[k] && ant[k]; ant[k] = now[k]; }
+        }
         return;
     }
     const int btn[5] = {0, 1, 2, 3, 7}; const int key[5] = {38, 65, 68, 87, 83};
@@ -224,7 +240,7 @@ void keysStep(Game& g) {
         bool fire = e.onroom ? (g.room == e.room && g.frame - gKeysRoomAt >= e.at) : g.frame >= e.at;
         if (fire && e.crear) { e.done = true; g.createInstance(e.x, e.y, e.obj); logf("[teclas] frame %d creado %s en %d,%d%c", g.frame, g.d.objects[e.obj].name.c_str(), e.x, e.y, 10); continue; }
         if (fire && e.pos) {
-            e.done = true; int o = objByName(g, "oPlayer");
+            e.done = true; int o = objByName(g, "oPlayer"); if (o < 0) o = objByName(g, "player");   // Luna Nights: player
             if (o >= 0) for (Instance* in : g.instancesOf(o)) { in->x = e.x; in->y = e.y; geomTouchObj(in->obj); gGeomEpoch++; }
             logf("[teclas] frame %d oPlayer a %d,%d%c", g.frame, e.x, e.y, 10); continue;
         }
@@ -276,6 +292,9 @@ void bossRushStep(Game& g) {
     if (g.room != gBR.lastRoom) { gBR.lastRoom = g.room; gBR.enteredAt = g.frame; }
     if (gBR.idx < 0) {
         if (isMenuRoom(rn) || g.frame < 60) return;
+        // Luna Nights: ninguna sala cuenta como menu (on, title, opening): esperar a una sala de juego con el control ya
+        // suelto (la intro de stage00 pone input_task.ignore_A hasta que acaba su dialogo; el recorrido pasa la intro)
+        if (gMomoDraw && (rn.compare(0, 5, "stage") != 0 || g.frame - gBR.enteredAt < 300)) return;
         gBR.idx = 0; gBR.at = 0;
     }
     int target = gBR.rooms[gBR.idx], o = gBR.objs[gBR.idx];
@@ -507,6 +526,8 @@ void debugTourBeforeStep(Game& g) {
     bossRushStep(g);
     keysStep(g);
     if (gMonkey && !isMenuRoom(g.d.rooms[g.room].name)) monkeyStep(g);
+    if (static bool dm = std::getenv("VS_DEPMONO"); dm && (g.frame % 50 == 0)) { std::string t; for (int k : gMkKeys) t += std::to_string(k) + ":" + std::to_string((int)g.in.down[k]) + " ";
+        logf("[depmono] f%d %s menu %d %s izq %d der %d%c", g.frame, g.d.rooms[g.room].name.c_str(), (int)isMenuRoom(g.d.rooms[g.room].name), t.c_str(), (int)g.in.down[37], (int)g.in.down[39], 10); }
     if (gTourOn && gTourIdx < 0 && gMomoDraw && g.pendingRoom < 0 && g.d.rooms[g.room].name.compare(0, 5, "stage") != 0) {   // recorrido: pasa solo la introduccion (Z y ENTER alternos)
         static int sala = -1, desde = 0; if (sala != g.room) { desde = sala < 0 ? -30 : g.frame; sala = g.room; g.in.phys[13] = g.in.phys[90] = false; }
         const int f = g.frame - desde - 30, kc = (f / 60) % 2 ? 90 : 13, t = f % 60;   // desde que entra en la sala: Z a los 90, ENTER a los 150... (antes de los 90 el titulo acaba eligiendo salir). Por phys: el juego mira la ultima tecla
@@ -516,7 +537,8 @@ void debugTourBeforeStep(Game& g) {
         } else
         if (f >= 60 && t == 0) g.in.phys[kc] = true; else if (t == 6) g.in.phys[kc] = false;
     }
-    if (gTourOn && gTourIdx >= 0) {   // recorrido (Luna Nights): fuera los dialogos (al teletransportar se quedan abiertos y falsean la medida:
+    static const bool tourDial = std::getenv("VS_TOURDIAL") || testExists(gSaveDir, "conversaciones");   // pruebas: deja los dialogos (jugar de verdad)
+    if (gTourOn && gTourIdx >= 0 && !tourDial) {   // recorrido (Luna Nights): fuera los dialogos (al teletransportar se quedan abiertos y falsean la medida:
         // ~6 ms en la Vita) y los objetos que recoger (su cartel pausa el juego). Solo en esta prueba, nunca jugando.
         bool dial = false;
         for (auto& i : g.insts) if (i && i->alive) { const std::string& n = g.d.objects[i->obj].name;
@@ -624,6 +646,40 @@ void debugTourAfterFrame(Game& g, double stepMs, double drawMs, double frameMs) 
         }
         ultId = g.nextId;
         if (g.frame == f1) for (auto& [o, m] : tot) logf("[media] %7.1f vivas, max %4d, altas %5d  %s%c", (double)m.sum / (f1 - f0), m.mx, m.altas, g.d.objects[o].name.c_str(), 10);
+    }
+    if (static const char* fz = std::getenv("VS_FUERZA"); fz) {   // pruebas (PC): "OBJETO.var=valor" en cada fotograma
+        bool yycInstSetN(Instance*, const std::string&, double); std::string todo = fz; size_t p0 = 0;   // varias, separadas por comas; sin punto = global
+        for (;;) { size_t c = todo.find(',', p0); std::string t = todo.substr(p0, c - p0); size_t pt = t.find('.'), eq = t.find('=');
+            if (eq != std::string::npos) { double v = std::atof(t.c_str() + eq + 1);
+                if (pt == std::string::npos || pt > eq) yycGlobalSetN(t.substr(0, eq), v);
+                else { int o = objByName(g, t.substr(0, pt).c_str()); if (Instance* in = o >= 0 ? g.firstOf(o) : nullptr) yycInstSetN(in, t.substr(pt + 1, eq - pt - 1), v); } }
+            if (c == std::string::npos) break; p0 = c + 1; }
+    }
+    if (static const char* ca = std::getenv("VS_CAMBIOS"); ca) {   // pruebas (PC): "obj1,obj2[:desde]" anota cada variable que cambia en su primera instancia
+        void yycInstCambios(Instance*, const char*, int); static int desde = std::strchr(ca, ':') ? std::atoi(std::strchr(ca, ':') + 1) : 0;
+        if (g.frame >= desde) { std::string t = ca; t = t.substr(0, t.find(':')); size_t p0 = 0;
+            for (;;) { size_t c = t.find(',', p0); std::string on = t.substr(p0, c - p0); if (on == "global") { void yycGlobCambios(int); yycGlobCambios(g.frame); } int o = objByName(g, on.c_str()); if (Instance* in = o >= 0 ? g.firstOf(o) : nullptr) yycInstCambios(in, g.d.objects[o].name.c_str(), g.frame); if (c == std::string::npos) break; p0 = c + 1; } }
+    }
+    if (static const char* bv = std::getenv("VS_BUSCAVAR"); bv && g.frame % 600 == 0) {   // pruebas (PC): que objetos vivos tienen esa variable
+        bool yycInstGetN(Instance*, const std::string&, double&); std::map<std::string, int> vistos;
+        for (auto& p : g.insts) { Instance* i = p.get(); double v; if (i->alive && yycInstGetN(i, bv, v)) vistos[g.d.objects[i->obj].name]++; }
+        for (auto& [n, c] : vistos) logf("[buscavar] f%d %s: %s x%d%c", g.frame, bv, n.c_str(), c, 10);
+    }
+    if (static const char* vg = std::getenv("VS_VIGILA"); vg) {   // pruebas (PC): "a,b,c" anota cada cambio de esas globales (reales)
+        static std::vector<std::string> ns; static std::vector<double> ult; static std::vector<long> cambios;
+        if (ns.empty()) { std::string t = vg; size_t p0 = 0; for (;;) { size_t c = t.find(',', p0); ns.push_back(t.substr(p0, c - p0)); if (c == std::string::npos) break; p0 = c + 1; } ult.assign(ns.size(), -1e300); cambios.assign(ns.size(), 0); }
+        for (size_t k = 0; k < ns.size(); k++) { double v;
+            if (size_t pt = ns[k].find('.'); pt != std::string::npos && ns[k].compare(0, 7, "player.")) {   // OBJETO.var (la primera instancia viva)
+                bool yycInstGetN(Instance*, const std::string&, double&); int o = objByName(g, ns[k].substr(0, pt).c_str()); Instance* in = o >= 0 ? g.firstOf(o) : nullptr;
+                if (!in || !yycInstGetN(in, ns[k].substr(pt + 1), v)) continue; }
+            else if (!ns[k].compare(0, 7, "player.")) { bool yycInstGetN(Instance*, const std::string&, double&); Instance* pl = gObjPlayer >= 0 ? g.firstOf(gObjPlayer) : nullptr; if (!pl || !yycInstGetN(pl, ns[k].substr(7), v)) continue; }
+            else if (!yycGlobalGetN(ns[k], v)) continue;
+            if (v != ult[k] && cambios[k]++ < 300) logf("[vigila] f%d %s %s = %g%c", g.frame, g.d.rooms[g.room].name.c_str(), ns[k].c_str(), v, 10); ult[k] = v; }
+    }
+    if (static bool lista = std::getenv("VS_LISTA_OBJ"); lista && g.frame == 1) {   // pruebas (PC): objetos con su sprite y donde estan colocados
+        for (size_t o = 0; o < g.d.objects.size(); o++) { const auto& ob = g.d.objects[o]; std::string donde;
+            for (auto& r : g.d.rooms) for (auto& ri : r.insts) if (ri.obj == (int)o && donde.size() < 200) donde += " " + r.name + "@" + std::to_string(ri.x) + "," + std::to_string(ri.y);
+            logf("[objeto] %s sprite %s padre %d%s%c", ob.name.c_str(), ob.sprite >= 0 && ob.sprite < (int)g.d.sprites.size() ? g.d.sprites[ob.sprite].name.c_str() : "-", ob.parent, donde.c_str(), 10); }
     }
     if (static const char* co = std::getenv("VS_CUENTA_OBJ"); co && g.frame == std::atoi(co)) {   // pruebas (PC): instancias por objeto
         std::map<int, int> n; int tot = 0;

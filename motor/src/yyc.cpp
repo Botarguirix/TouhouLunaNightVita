@@ -7,6 +7,7 @@
 #include "yyc.h"
 #include "gfx.h"
 #include "reloj.h"
+#include <set>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -248,6 +249,9 @@ static CPU gCpu[48]; static int gDepth = 0; static std::vector<int> gFnStack; st
 struct Cx { Instance *self, *other; }; static std::vector<Cx> gCtx;
 static std::string cadena() { std::string s; for (int f : gFnStack) { if (!s.empty()) s += " > "; s += XL_NAME[f]; } return s; }
 static uint32_t runFn(int fn, const uint32_t* a, int n) {
+#ifndef __vita__
+    { static const char* av = getenv("VS_AVISA_FN"); static long nAv = 0; static int desde = getenv("VS_AVISA_DESDE") ? atoi(getenv("VS_AVISA_DESDE")) : 0; if (av && G && G->frame >= desde && strstr(XL_NAME[fn], av) && nAv++ < 400) logf("[avisafn] f%d %s%c", G ? G->frame : -1, XL_NAME[fn], 10); }
+#endif
     if (gDepth >= 48) { warn1("demasiadas llamadas anidadas"); return 0; }
     CPU& c = gCpu[gDepth]; memset(&c, 0, sizeof c); c.fcw = 0x27f; c.budget = 20000000;
     uint32_t esp = gDepth ? gCpu[gDepth - 1].r[4] - 256 : STACKTOP; esp = (esp - 4 * n) & ~15u;
@@ -383,6 +387,9 @@ IMPL(Ed1b1b0) { setT(c, 100000); }
 IMPL(Ed35050) {
     uint32_t it = ARG(0), ps = ARG(1), po = ARG(2); int t = (int)ARG(3); uint32_t os = LD32(ps), oo = LD32(po);
     ST32(it, os); ST32(it + 4, oo); ST32(it + 8, 0); ST32(it + 12, 0); std::vector<Instance*> v;
+#ifndef __vita__
+    if (gCuentaF >= 0 && G && G->frame == gCuentaF) gCuenta["with " + (t >= 0 && t < (int)G->d.objects.size() ? G->d.objects[t].name : std::to_string(t)) + " en " + (gFnStack.empty() ? "?" : XL_NAME[gFnStack.back()])]++;
+#endif
     if (t == -1) { Instance* s = hostOf(os); if (s && s->alive) v.push_back(s); }
     else if (t == -2) { Instance* o = hostOf(oo); if (o && o->alive) v.push_back(o); }
     else targets(t, v);
@@ -459,6 +466,15 @@ IMPL(Ed34d50) {   // (self, other, resultado, n, numero, RValue**)
     // draw_line con numeros reales: directo a gfx::line, como VS_FN(draw_line) en fn_momo.cpp (el fondo de stage06 traza ~1080 por fotograma)
     if (gPuente && kd == 13 && argc >= 4) { uint32_t q[4]; bool ok = true; for (int k = 0; k < 4; k++) { q[k] = LD32(args + 4 * k); ok &= rkind(q[k]) == K_REAL; }
         if (ok) { gfx::line((float)rreal(q[0]), (float)rreal(q[1]), (float)rreal(q[2]), (float)rreal(q[3]), G->drawColour, G->drawColour, (float)G->drawAlpha, 1); rfree(res); rfresh(res); ret32(c, res); return; } }
+    // collision_circle contra una instancia concreta (id), con numeros reales: los mismos pasos que VS_FN(collision_circle) sin preparar
+    // los 6 argumentos. Los cuchillos (gml_Script_collision_c) la llaman con with(all) contra cada instancia de la sala: ~100 por cuchillo
+    if (gPuntos && kd == 14 && argc == 6) { uint32_t q[6]; bool ok = true; for (int k = 0; k < 6; k++) { q[k] = LD32(args + 4 * k); ok &= rkind(q[k]) == K_REAL; }
+        const double tt = ok ? rreal(q[3]) : 0; if (ok && tt >= 100000) {
+            const double x = rreal(q[0]), y = rreal(q[1]), r = rreal(q[2]); const bool prec = rreal(q[4]) > 0.5, notme = rreal(q[5]) > 0.5; Instance* self = hostOf(ARG(0)); double found = -4;
+            if (Instance* i = G->findInstance((int)tt)) if (!(notme && i == self) && G->maskOf(i) >= 0) { double l, t, rr, b; G->bbox(i, l, t, rr, b);
+                const double dx = std::max({l - x, x - rr, 0.0}), dy = std::max({t - y, y - b, 0.0});
+                if (dx * dx + dy * dy <= r * r && (!prec || G->rectInInstance(i, x - r, y - r, x + r, y + r, true))) found = i->id; }
+            rfree(res); rraw(res, found); ret32(c, res); return; } }
     // consultas directas: misma respuesta que la funcion integrada, sin preparar argumentos ni recorrer instancia a instancia
     if (gPuntos) {
         if (kd == 7 && argc >= 5) { const int t = Value(rreal(LD32(args + 8))).ival(); if (t == -3 || (t >= 0 && t < (int)G->d.objects.size())) {
@@ -531,6 +547,15 @@ static inline __attribute__((always_inline)) bool puenteYa(CPU* c, const char* n
     if (!strcmp(n, "abs")) { retD(c, std::fabs(DARG(0))); return true; }
     if (!strcmp(n, "cos")) { retD(c, std::cos(DARG(0))); return true; }
     if (!strcmp(n, "draw_set_alpha")) { G->drawAlpha = (double)BF(ARG(0)); ret32(c, 0); return true; }
+    if (!strcmp(n, "draw_sprite_ext")) {   // como VS_FN(draw_sprite_ext) en fn_draw.cpp, con los mismos pasos de numero: NSenemy_0_45 dibuja ~37 por enemigo
+        Instance* s = hostOf(ARG(0)); const int spr = (int)(double)(int32_t)ARG(1); double sub = (double)(int32_t)ARG(2); if (sub < 0 && s) sub = s->image_index;
+        G->drawSpriteFrame(spr, sub, (double)BF(ARG(3)), (double)BF(ARG(4)), (double)BF(ARG(5)), (double)BF(ARG(6)), (double)BF(ARG(7)), (uint32_t)(double)(int32_t)ARG(8) & 0xFFFFFF, (double)BF(ARG(9)));
+        ret32(c, 0); return true; }
+    if (!strcmp(n, "draw_rectangle")) {   // como VS_FN(draw_rectangle) en fn_momo.cpp: el agua de stage02 dibuja ~130 por fotograma
+        const float x1 = BF(ARG(0)), y1 = BF(ARG(1)), x2 = BF(ARG(2)), y2 = BF(ARG(3)); const uint32_t cc = G->drawColour; const float al = (float)G->drawAlpha;
+        if (ARG(4) & 255) { gfx::line(x1, y1, x2, y1, cc, cc, al, 1); gfx::line(x2, y1, x2, y2, cc, cc, al, 1); gfx::line(x2, y2, x1, y2, cc, cc, al, 1); gfx::line(x1, y2, x1, y1, cc, cc, al, 1); }
+        else { float xy[8] = {x1, y1, x2 + 1, y1, x2 + 1, y2 + 1, x1, y2 + 1}, uv[8] = {0}; uint32_t c4[4] = {cc, cc, cc, cc}; gfx::quad(-1, xy, uv, c4, al); }
+        ret32(c, 0); return true; }
     if (!strcmp(n, "draw_set_colour")) { if ((int32_t)ARG(0) < 0) return false; G->drawColour = ARG(0) & 0xFFFFFF; ret32(c, 0); return true; }
     return false;
 }
@@ -636,7 +661,7 @@ bool yycInit(Game& g, std::string& err) {
     int nf = 0, ok = 0;
     for (uint32_t p = FUNTAB; p < FUNEND; p += 8, nf++) {
         std::string n = gstr(LD32(p)); ST32(p + 4, (uint32_t)nf); gLName.push_back(n); gLFn.push_back(findBuiltin(n));
-        int kd = n == "array_length_1d" ? 1 : n == "array_height_2d" ? 2 : n == "@@NewGMLArray@@" ? 3 : n.rfind("variable_", 0) == 0 ? 4 : n == "string_length" ? 5 : n == "string_char_at" ? 6 : n == "collision_point" ? 7 : n == "camera_get_view_x" ? 8 : n == "camera_get_view_y" ? 9 : n == "floor" ? 10 : n == "instance_exists" ? 11 : n == "tilemap_get_at_pixel" ? 12 : n == "draw_line" ? 13 : 0; gLKind.push_back(kd);
+        int kd = n == "array_length_1d" ? 1 : n == "array_height_2d" ? 2 : n == "@@NewGMLArray@@" ? 3 : n.rfind("variable_", 0) == 0 ? 4 : n == "string_length" ? 5 : n == "string_char_at" ? 6 : n == "collision_point" ? 7 : n == "camera_get_view_x" ? 8 : n == "camera_get_view_y" ? 9 : n == "floor" ? 10 : n == "instance_exists" ? 11 : n == "tilemap_get_at_pixel" ? 12 : n == "draw_line" ? 13 : n == "collision_circle" ? 14 : 0; gLKind.push_back(kd);
         if (kd || gLFn.back()) ok++; else logf("[yyc] falta la funcion integrada %s\n", n.c_str());
     }
     { static std::vector<uint8_t> t; t.assign(gLKind.begin(), gLKind.end()); xl_lkind = t.data(); xl_nlkind = (uint32_t)t.size(); }
@@ -663,7 +688,7 @@ bool yycInit(Game& g, std::string& err) {
     return true;
 }
 void yycDumpState(int frame) {   // VS_DUMPYY=cuadro [VS_DUMPOBJ=objeto: con sus variables]
-    void yycGlobalList(const char*); if (const char* q = getenv("VS_GLOBALES")) yycGlobalList(q);   // y globales que contengan q
+    void yycGlobalList(const char*); if (const char* q = getenv("VS_GLOBALES")) yycGlobalList(q); void yycCasillas(const char*); if (const char* q = getenv("VS_CASILLA")) yycCasillas(q); void yycArrIdx(); yycArrIdx();   // y globales que contengan q
     const char* q = getenv("VS_DUMPOBJ");
     for (auto& p : G->insts) {
         Instance* i = p.get(); if (!i->alive || (q && G->d.objects[i->obj].name != q)) continue;
@@ -729,5 +754,57 @@ bool yycGlobalSet(int, double) { return false; }
 static uint32_t globalSlot(const std::string& n) { auto it = gSlotByName.find(n); if (it == gSlotByName.end() || (size_t)it->second >= gGlobalSlots.size()) return 0; uint32_t s = gGlobalSlots[it->second]; return s && rkind(s) != K_UNDEF ? s : 0; }
 bool yycGlobalGetN(const std::string& n, double& v) { uint32_t s = globalSlot(n); if (!s || rkind(s) == K_STRING || rkind(s) == K_ARRAY) return false; v = rreal(s); return true; }
 bool yycGlobalSetN(const std::string& n, double v) { uint32_t s = globalSlot(n); if (!s || rkind(s) == K_STRING || rkind(s) == K_ARRAY) return false; rfree(s); rraw(s, v); return true; }
-void yycGlobalList(const char* filtro) { for (auto& [n, i] : gSlotByName) if ((size_t)i < gGlobalSlots.size() && gGlobalSlots[i] && rkind(gGlobalSlots[i]) != K_UNDEF && n.find(filtro) != std::string::npos) logf("[global] %s = %s%c", n.c_str(), rkind(gGlobalSlots[i]) == K_ARRAY ? "[array]" : rstr(gGlobalSlots[i]).c_str(), 10); }
+bool yycInstSetN(Instance* i, const std::string& n, double v) {   // pruebas: solo si ya tiene un real
+    auto it = gSlotByName.find(n); if (it == gSlotByName.end()) return false; uint32_t a = slotPeek(i, (uint32_t)it->second);
+    if (!a || rkind(a) == K_STRING || rkind(a) == K_ARRAY) return false; rfree(a); rraw(a, v); return true;
+}
+void yycInstCambios(Instance* i, const char* et, int frame) {   // pruebas: anota las variables reales de la instancia que cambian
+    static std::map<Instance*, std::vector<double>> prev; auto& pv = prev[i]; if (pv.empty()) pv.assign(NCAS, NAN);
+    static long n = 0;
+    for (uint32_t s = 0; s < NCAS; s++) { uint32_t a = slotPeek(i, s); double v = NAN; if (a && rkind(a) != K_STRING && rkind(a) != K_ARRAY) v = rreal(a);
+        bool igual = (std::isnan(v) && std::isnan(pv[s])) || v == pv[s];
+        if (!igual && !std::isnan(pv[s]) && n++ < 4000) logf("[cambio] f%d %s.%s %g -> %g%c", frame, et, s < gVarName.size() ? gVarName[s].c_str() : "?", pv[s], v, 10);
+        pv[s] = v; }
+}
+void yycGlobCambios(int frame) {   // pruebas: anota las globales reales que cambian
+    static std::vector<double> pv; static long n = 0; if (pv.size() < gGlobalSlots.size()) pv.resize(gGlobalSlots.size(), NAN);
+    static std::vector<std::string> nom; if (nom.empty()) { nom.resize(gGlobalSlots.size()); for (auto& [k, i] : gSlotByName) if ((size_t)i < nom.size()) nom[i] = k; }
+    for (size_t s = 0; s < gGlobalSlots.size(); s++) { uint32_t a = gGlobalSlots[s]; double v = NAN; if (a && rkind(a) != K_STRING && rkind(a) != K_ARRAY && rkind(a) != K_UNDEF) v = rreal(a);
+        bool igual = (std::isnan(v) && std::isnan(pv[s])) || v == pv[s];
+        if (!igual && !std::isnan(pv[s]) && n++ < 4000) logf("[cambio] f%d global.%s %g -> %g%c", frame, s < nom.size() ? nom[s].c_str() : "?", pv[s], v, 10);
+        pv[s] = v;
+        if (a && rkind(a) == K_ARRAY && LD32(a)) { static std::map<std::pair<size_t,int>, double> av; uint32_t ar = LD32(a); if (!LD32(ar + 16)) continue;
+            uint32_t h = LD32(ar + 4); uint32_t nc = LD32(h); for (uint32_t k = 0; k < nc && k < 4000; k++) { uint32_t e = LD32(h + 4) + 16 * k; double w = NAN;
+                if (rkind(e) != K_STRING && rkind(e) != K_ARRAY && rkind(e) != K_UNDEF) w = rreal(e);
+                auto key = std::make_pair(s, (int)k); auto it = av.find(key);
+                if (it != av.end() && !((std::isnan(w) && std::isnan(it->second)) || w == it->second) && n++ < 4000) logf("[cambio] f%d global.%s[%u] %g -> %g%c", frame, s < nom.size() ? nom[s].c_str() : "?", k, it->second, w, 10);
+                av[key] = w; } } }
+}
+void yycCasillas(const char* q) { std::string t = q; size_t p0 = 0;   // pruebas: numero de casilla de cada nombre "a,b"
+    for (;;) { size_t c = t.find(',', p0); std::string n = t.substr(p0, c - p0); auto it = gSlotByName.find(n); logf("[casilla] %s = %d (0x%x)%c", n.c_str(), it == gSlotByName.end() ? -1 : it->second, it == gSlotByName.end() ? 0 : it->second, 10); if (c == std::string::npos) break; p0 = c + 1; } }
+bool yycInstGetN(Instance* i, const std::string& n, double& v) {   // pruebas: variable propia de una instancia (solo reales)
+    if (n.size() && n[0] == '#') { uint32_t k = (uint32_t)atoi(n.c_str() + 1); static bool dicho = false; if (!dicho) { dicho = true; logf("[vigila] casilla %u = %s%c", k, k < gVarName.size() ? gVarName[k].c_str() : "?", 10); }
+        uint32_t a = slotPeek(i, k); if (!a || rkind(a) == K_STRING || rkind(a) == K_ARRAY) return false; v = rreal(a); return true; }
+    auto it = gSlotByName.find(n); if (it == gSlotByName.end()) return false;
+    uint32_t a = slotPeek(i, (uint32_t)it->second); if (!a || rkind(a) == K_STRING || rkind(a) == K_ARRAY) return false; v = rreal(a); return true;
+}
+void yycArrIdx() {   // pruebas: VS_ARRIDX="a,b": esos elementos de cada array global
+    const char* q = getenv("VS_ARRIDX"); if (!q) return; std::vector<int> ix; for (const char* p = q; *p; ) { ix.push_back(atoi(p)); while (*p && *p != ',') p++; if (*p) p++; }
+    for (auto& [n, i] : gSlotByName) { if ((size_t)i >= gGlobalSlots.size() || !gGlobalSlots[i]) continue; uint32_t a = gGlobalSlots[i]; if (rkind(a) != K_ARRAY || !LD32(a)) continue;
+        uint32_t ar = LD32(a); if (!LD32(ar + 16)) continue; uint32_t h = LD32(ar + 4); uint32_t nc = LD32(h); std::string o;
+        for (int k : ix) { if ((uint32_t)k >= nc) { o += " -"; continue; } uint32_t e = LD32(h + 4) + 16 * k; o += " [" + std::to_string(k) + "]=" + (rkind(e) == K_STRING ? "\"" + rstr(e) + "\"" : rkind(e) == K_UNDEF ? "undef" : rstr(e)); }
+        logf("[arr] %s (%u)%s%c", n.c_str(), nc, o.c_str(), 10); }
+}
+void yycGlobalList(const char* filtro) { for (auto& [n, i] : gSlotByName) if ((size_t)i < gGlobalSlots.size() && gGlobalSlots[i] && rkind(gGlobalSlots[i]) != K_UNDEF && n.find(filtro) != std::string::npos) logf("[global] %s (%d) = %s%c", n.c_str(), i, rkind(gGlobalSlots[i]) == K_ARRAY ? "[array]" : rstr(gGlobalSlots[i]).c_str(), 10); }
 } // namespace vs
+// pruebas (PC, TEMPORAL): etiquetas de una funcion traducida instrumentada a mano; VS_TRAZA_F="a,b" las anota en esos fotogramas
+extern "C" void xl_traza(unsigned a) {
+    static const char* e = getenv("VS_TRAZA_F"); if (!e || !vs::gGame) return;
+    static int lastF = -1; static std::set<unsigned> vistos; int f = vs::gGame->frame;
+    if (("," + std::string(e) + ",").find("," + std::to_string(f) + ",") == std::string::npos) return;
+    if (f != lastF) { lastF = f; vistos.clear(); }
+    if (vistos.insert(a).second) vs::logf("[traza] f%d %x%c", f, a, 10);
+    { static double ant = -99; double v1 = -9; auto& g = *vs::gGame;
+        for (auto& p : g.insts) { vs::Instance* i = p.get(); if (i->alive && g.d.objects[i->obj].name == "player") vs::yycInstGetN(i, "#1173", v1); }
+        if (v1 != ant) { vs::logf("[traza] f%d %x p_button02_count=%g%c", f, a, v1, 10); ant = v1; } }
+}

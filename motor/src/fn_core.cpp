@@ -1,4 +1,5 @@
 // Funciones builtin GML (no graficas) usadas por Valdis Story.
+#include <map>
 #include <unordered_map>
 #include "runtime.h"
 #include "gfx.h"
@@ -540,8 +541,13 @@ VS_FN(ini_write_string) { g.ini[a[0].toString()][a[1].toString()] = a[2].toStrin
 
 // ------------------------------------------------------------------ teclado
 static int key(const Value& v) { int k = v.ival(); return k < 0 ? 0 : (k > 255 ? 255 : k); }
-VS_FN(keyboard_check) { return Value(g.in.down[key(a[0])] ? 1.0 : 0.0); }
-VS_FN(keyboard_check_pressed) { return Value(g.in.pressed[key(a[0])] ? 1.0 : 0.0); }
+static void logTecla(Game& g, const char* f, int k, bool r) {   // pruebas (PC): VS_LOGTECLAS=n anota las n primeras consultas de teclado con su resultado
+    static long lim = std::getenv("VS_LOGTECLAS") ? std::atol(std::getenv("VS_LOGTECLAS")) : 0; static long n = 0; static std::map<std::pair<std::string,int>, long> vistos;
+    static const char* lf = std::getenv("VS_LOGTECLAS_F"); bool enF = lf && ("," + std::string(lf) + ",").find("," + std::to_string(g.frame) + ",") != std::string::npos;
+    if (!lim && !enF) return; long& c = vistos[{f, k}]; if ((c++ == 0 || r || enF) && (enF || n++ < lim)) { char pila[600]; void yycHangReport(char*, size_t); yycHangReport(pila, sizeof pila); logf("[tecla] f%d %s(%d) = %d (%ld) | %s%c", g.frame, f, k, (int)r, c, pila, 10); }
+}
+VS_FN(keyboard_check) { bool r = g.in.down[key(a[0])]; logTecla(g, "keyboard_check", key(a[0]), r); return Value(r ? 1.0 : 0.0); }
+VS_FN(keyboard_check_pressed) { bool r = g.in.pressed[key(a[0])]; logTecla(g, "keyboard_check_pressed", key(a[0]), r); return Value(r ? 1.0 : 0.0); }
 VS_FN(keyboard_check_released) { return Value(g.in.released[key(a[0])] ? 1.0 : 0.0); }
 VS_FN(keyboard_key_press) {
     int k = key(a[0]);
@@ -559,8 +565,8 @@ VS_FN(keyboard_key_release) {
 // ------------------------------------------------------------------ mando (slot 0)
 static int gpBtn(const Value& v) { int b = v.ival() - 32769; return (b >= 0 && b < 16) ? b : -1; }
 VS_FN(gamepad_get_device_count) { return Value(4.0); }
-VS_FN(gamepad_is_connected) { return Value(a[0].ival() == 0 && g.in.gpConnected ? 1.0 : 0.0); }
-VS_FN(gamepad_button_check) { int b = gpBtn(a[1]); return Value(a[0].ival() == 0 && b >= 0 && g.in.gpBtn[b] ? 1.0 : 0.0); }
+VS_FN(gamepad_is_connected) { bool r = a[0].ival() == 0 && g.in.gpConnected; logTecla(g, "gamepad_is_connected", a[0].ival(), r); return Value(r ? 1.0 : 0.0); }
+VS_FN(gamepad_button_check) { int b = gpBtn(a[1]); bool r = a[0].ival() == 0 && b >= 0 && g.in.gpBtn[b]; logTecla(g, "gamepad_button_check", a[1].ival(), r); return Value(r ? 1.0 : 0.0); }
 VS_FN(gamepad_button_value) { int b = gpBtn(a[1]); return Value(a[0].ival() == 0 && b >= 0 && g.in.gpBtn[b] ? 1.0 : 0.0); }
 VS_FN(gamepad_axis_value) {
     int ax = a[1].ival() - 32785; if (a[0].ival() != 0 || ax < 0 || ax > 3) return Value(0.0);

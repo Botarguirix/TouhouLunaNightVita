@@ -416,6 +416,7 @@ int main(int, char**) {
     game.in.gpConnected = true;   // antes de crear la primera sala: el juego mira si hay mando solo al arrancar
     vs::gYycExe = gameDir + "/touhou_luna_nights.exe";   // solo se leen sus datos (.rdata y .data)
     if (vs::testFileExists(saveDir, "sinrapidas")) audio::gListaSonidos = false;   // antes de audioInit
+    if (vs::testFileExists(saveDir, "det")) { game.det = true; game.detSeed = 7; }   // pruebas: azar del juego fijo (como --det 7 en PC) para comparar medidas
     if (!game.init(dataDir, gameDir, saveDir, err)) { showError("Error al iniciar: " + err); bgio::flush(); sceKernelExitProcess(0); return 0; }
     if (!gRespaldoMsg.empty()) vs::logf("%s%c", gRespaldoMsg.c_str(), 10);
     logf("[sistema] CPU %d MHz, GPU %d MHz | DMR: %s | 4.o nucleo: %s | memoria vitaGL libre: VRAM %u MB, RAM %u MB, phycont %u MB, total %u MB\n",

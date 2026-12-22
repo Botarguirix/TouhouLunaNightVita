@@ -3,3 +3,4 @@ build/
 tools/local.env
 __pycache__/
 *.pyc
+motor/vita/sce_sys_personal/
