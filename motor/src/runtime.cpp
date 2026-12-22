@@ -1314,7 +1314,14 @@ void Game::inputBeginFrame() {
         in.down[k] = in.phys[k] || in.virt[k];
         in.pressed[k] = in.down[k] && !in.prev[k];
         in.released[k] = !in.down[k] && in.prev[k];
-        if (in.pressed[k]) in.lastKey = k;
+        if (in.pressed[k]) {
+            in.lastKey = k;
+            // keyboard_lastchar: el caracter de la tecla (Luna Nights lo guarda como nombre al reasignar teclas: k00c)
+            const bool may = in.phys[16] || in.virt[16];
+            if (k >= 'A' && k <= 'Z') in.lastChar = std::string(1, (char)(may ? k : k + 32));
+            else if ((k >= '0' && k <= '9') || k == ' ') in.lastChar = std::string(1, (char)k);
+            else if (k >= 96 && k <= 105) in.lastChar = std::string(1, (char)('0' + k - 96));   // teclado numerico
+        }
     }
     for (int b = 0; b < 32; b++) { in.gpPressed[b] = in.gpBtn[b] && !in.gpLast[b]; in.gpReleased[b] = !in.gpBtn[b] && in.gpLast[b]; in.gpLast[b] = in.gpBtn[b]; }
     // vk_anykey / vk_nokey
