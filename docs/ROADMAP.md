@@ -101,7 +101,7 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 
 - 🟡 Recorrido por puntos: 156 de 156, con 60 fotogramas en cada uno.
 - ⬜ Todos los jefes, funciones que falten y eventos raros, con 0 avisos.
-- 🟡 Guardar y cargar: **funciona en PC, visto por el usuario** (22-12): «save completed» escribe `game0.sav` (1000 líneas base64, como el original) y se carga en el teléfono; hora local. Faltan opciones y controles, y verlo en la Vita.
+- 🟡 Guardar y cargar: **funciona en PC (visto por el usuario) y en Vita3K** (22-12): partida grabada desde el inicio hasta el teléfono verde (`tools/pruebas_guardado/guardar_keys.txt`), `game0.sav` idéntico byte a byte en PC y Vita3K; la carga (`cargar_keys.txt`) deja a Sakuya en el teléfono. Falta verlo en la consola (sin wifi ahora) y opciones/controles.
 
 ### Fase 3 · Todo el juego en la Vita ⬜
 
@@ -184,3 +184,4 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 21-12 | Recorrido de 156 puntos con Sakuya en movimiento (47-49): 131 limpios, 6 por debajo de 60. Jefes (45). Causa de la parada del tiempo (`exitem_B`). LiveArea con arte propio (46, fuera de git) | ✅ medido |
 | 21-12 | Atajos de `collision_circle` (cuchillos), `draw_rectangle` (agua) y `draw_sprite_ext`: PC idéntico; Vita 50-51 sin mejora clara por el ruido. Azar del juego fijo en la Vita (`save/det`): dos pasadas (52-53) casi idénticas. Falta: la misma pasada con `sinrapidas` para medir lo que ganan | 🔶 |
 | 22-12 | Guardar y cargar en PC: `file_text_open_append`, `file_text_writeln`, `ini_section_exists`; hora local en `date_current_datetime`. Parada del tiempo aclarada con la memoria del juego original (es el ataque cargado). Visto por el usuario jugando en nuestro motor | ✅ PC |
+| 22-12 | Vita3K 4713 (copia propia en `work/vita3k/emu`, estado en `E:\Vita3k\luna_fs`): Luna arranca y corre; guardar y cargar con teclas grabadas, igual que en PC. El aviso «memoria de GPU agotada» en Vita3K es falso (vitaGL da cifras falsas ahí); allí limita la GPU emulada | ✅ Vita3K |
