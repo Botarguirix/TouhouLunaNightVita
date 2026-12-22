@@ -584,9 +584,11 @@ void debugTourBeforeStep(Game& g) {
         if (yycGlobalGet(10, mx) && mx >= 1 && mx <= 999) yycGlobalSet(0, mx);
     }
     if (gGod && gMomoDraw) {   // Luna Nights: global.hp y global.mp no bajan del valor con que se entro (en Momodora no existen: no hace nada)
-        static double hp0 = -1, mp0 = -1; double v;
+        // el maximo se toma al entrar en cada sala (en el titulo valen 300 y al empezar la partida 100); el MP tambien desde 0
+        static double hp0 = -1, mp0 = -1; static int sala = -1; double v;
+        if (g.room != sala) { sala = g.room; hp0 = mp0 = -1; }
         if (yycGlobalGetN("hp", v) && v > 0) { if (v > hp0) hp0 = v; else if (v < hp0) yycGlobalSetN("hp", hp0); }
-        if (yycGlobalGetN("mp", v) && v > 0) { if (v > mp0) mp0 = v; else if (v < mp0) yycGlobalSetN("mp", mp0); }
+        if (yycGlobalGetN("mp", v)) { if (v > mp0) mp0 = v; else if (v < mp0) yycGlobalSetN("mp", mp0); }
     }
     if (gGod && gObjPlayer >= 0 && gVarHp >= 0)
         for (Instance* p : g.instancesOf(gObjPlayer)) if (p->alive) {

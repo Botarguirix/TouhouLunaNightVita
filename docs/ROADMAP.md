@@ -101,7 +101,7 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 
 - 🟡 Recorrido por puntos: 156 de 156, con 60 fotogramas en cada uno.
 - ⬜ Todos los jefes, funciones que falten y eventos raros, con 0 avisos.
-- 🟡 Guardar y cargar: **funciona en PC (visto por el usuario) y en Vita3K** (22-12): partida grabada desde el inicio hasta el teléfono verde (`tools/pruebas_guardado/guardar_keys.txt`), `game0.sav` idéntico byte a byte en PC y Vita3K; la carga (`cargar_keys.txt`) deja a Sakuya en el teléfono. Falta verlo en la consola (sin wifi ahora) y opciones/controles.
+- ✅ Guardar y cargar: **visto en la consola** (22-12, instalaciones 56-57): la partida grabada (`tools/pruebas_guardado`) guarda en el teléfono verde; `game0.sav` idéntico byte a byte al del PC; la carga deja a Sakuya en el teléfono a 60 FPS. Controles: se reasignan y se guardan (PC). Falta ver en la consola los botones físicos (cruz/cuadrado).
 
 ### Fase 3 · Todo el juego en la Vita ⬜
 
@@ -186,3 +186,4 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 22-12 | Guardar y cargar en PC: `file_text_open_append`, `file_text_writeln`, `ini_section_exists`; hora local en `date_current_datetime`. Parada del tiempo aclarada con la memoria del juego original (es el ataque cargado). Visto por el usuario jugando en nuestro motor | ✅ PC |
 | 22-12 | Vita3K 4713 (copia propia en `work/vita3k/emu`, estado en `E:\Vita3k\luna_fs`): Luna arranca y corre; guardar y cargar con teclas grabadas, igual que en PC. El aviso «memoria de GPU agotada» en Vita3K es falso (vitaGL da cifras falsas ahí); allí limita la GPU emulada | ✅ Vita3K |
 | 22-12 | Configuración de teclas (SETTING): se reasigna, se aplica, se guarda en `config.ini` y vale en el juego (probado: ataque a C). Faltaba `keyboard_lastchar` (el nombre de la tecla salía vacío) | ✅ PC |
+| 22-12 | Consola (56-57): guardar y cargar como en PC. `godmode`: HP y MP al máximo de verdad (el MP no se rellenaba desde 0 y tomaba el 300 del título) | ✅ Vita |
