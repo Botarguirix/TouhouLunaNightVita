@@ -524,6 +524,7 @@ VS_FN(ini_open) {
     }
     return Value();
 }
+VS_FN(ini_section_exists) { return Value(g.ini.count(a[0].toString()) ? 1.0 : 0.0); }
 VS_FN(ini_close) { iniFlush(g); g.iniOpen = false; g.ini.clear(); return Value::str(""); }
 static const std::string* iniGet(Game& g, const Value& s, const Value& k) {
     auto it = g.ini.find(s.toString()); if (it == g.ini.end()) return nullptr;

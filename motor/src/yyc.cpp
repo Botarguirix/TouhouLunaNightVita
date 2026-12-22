@@ -689,11 +689,12 @@ bool yycInit(Game& g, std::string& err) {
 }
 void yycDumpState(int frame) {   // VS_DUMPYY=cuadro [VS_DUMPOBJ=objeto: con sus variables]
     void yycGlobalList(const char*); if (const char* q = getenv("VS_GLOBALES")) yycGlobalList(q); void yycCasillas(const char*); if (const char* q = getenv("VS_CASILLA")) yycCasillas(q); void yycArrIdx(); yycArrIdx();   // y globales que contengan q
+    if (const char* sl = getenv("VS_SLOT")) { unsigned s = strtoul(sl, nullptr, 16); logf("[slot] %x = %s\n", s, s < gVarName.size() ? gVarName[s].c_str() : "?"); }
     const char* q = getenv("VS_DUMPOBJ");
     for (auto& p : G->insts) {
         Instance* i = p.get(); if (!i->alive || (q && G->d.objects[i->obj].name != q)) continue;
         logf("[estado] %d %s x %.3f y %.3f spr %d img %.2f vis %d prof %.0f\n", frame, G->d.objects[i->obj].name.c_str(), (double)i->x, (double)i->y, i->sprite, (double)i->image_index, (int)i->visible, (double)i->depth);
-        if (q) for (uint32_t s = 0; s < NCAS; s++) if (uint32_t a = slotPeek(i, s)) logf("   %s = %s\n", s < gVarName.size() ? gVarName[s].c_str() : "?", rkind(a) == K_ARRAY ? "[array]" : rstr(a).c_str());
+        if (q) for (uint32_t s = 0; s < NCAS; s++) if (uint32_t a = slotPeek(i, s)) logf("   [%x] %s = %s\n", s, s < gVarName.size() ? gVarName[s].c_str() : "?", rkind(a) == K_ARRAY ? "[array]" : rstr(a).c_str());
     }
 }
 void yycHangReport(char* out, size_t cap) {   // lo llama el vigilante desde otro hilo cuando el bucle principal se para: sin cerrojos ni memoria nueva

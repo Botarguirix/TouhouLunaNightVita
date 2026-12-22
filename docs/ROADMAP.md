@@ -1,6 +1,6 @@
 # Touhou Luna Nights PS Vita · ROADMAP
 
-Actualizado: 21-12-2026. Última build y últimas medidas en la Vita: 21-12-2026.
+Actualizado: 22-12-2026. Última build y últimas medidas en la Vita: 21-12-2026.
 Cómo funciona: [PUENTE_YYC.md](../PUENTE_YYC.md) · Viabilidad: [VIABILIDAD_LUNA_NIGHTS.md](../VIABILIDAD_LUNA_NIGHTS.md) · Reglas y lecciones comunes: `D:\Proyectos\_VitaComun` (01 arranque, 05 rendimiento, 09 errores, 12 Momodora).
 
 **Leyenda:** ✅ visto en la Vita · 🟡 hecho sin verificar en la Vita · 🔶 en curso · ⬜ sin empezar · ⏸️ aparcado · ⚠️ estimación o hipótesis.
@@ -10,7 +10,7 @@ Todas las medidas son a 444 MHz de CPU y 222 MHz de GPU.
 
 - ✅ Menús, partida nueva, introducción, diálogos, caminar y cuestas.
 - ✅ **Bloqueo principal resuelto:** la entrada a stage02 ya no se cae. El recorrido stage00 → stage02 terminó entero (77 puntos).
-- 🟡 **Con Sakuya en movimiento (instalaciones 47-49): 131 de 156 puntos limpios a 60.** 25 pierden fotogramas de dibujo y 6 bajan de 60 pasos/s: la biblioteca de stage02 (x 4880) a 52-59, stage04 1040,671 y stage05 4880,1727 a 59. 0 avisos, 0 cierres. Con Sakuya quieta eran 156 de 156 (instalaciones 38-44).
+- 🟡 **Con Sakuya atacando en su sitio (instalaciones 47-49; el recorrido no la deja caminar, ver 1.21): 131 de 156 puntos limpios a 60.** 25 pierden fotogramas de dibujo y 6 bajan de 60 pasos/s: la biblioteca de stage02 (x 4880) a 52-59, stage04 1040,671 y stage05 4880,1727 a 59. 0 avisos, 0 cierres. Con Sakuya quieta eran 156 de 156 (instalaciones 38-44).
 - ✅ **stage06 llega a 60** en sus 17 puntos con el fondo recortado (1.18).
 - 🟡 En PC se recorren los 156 puntos sin caídas ni carteles que paren el juego.
 
@@ -84,7 +84,7 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 | 1.7 | Atajo del cuadro de texto | ⬜ | ~9 ms. Baja prioridad: los diálogos pueden ir por debajo de 60 |
 | 1.8 | Pasos/s en el registro | ✅ | En `[perf]` y `[recorrido]` |
 | 1.9 | Saltar, atacar y lanzar cuchillos en la Vita | 🟡 | Saltar y atacar, vistos en PC |
-| 1.10 | Parada del tiempo | 🔶 | Botón A (`p_button02`). El jugador lo anula mientras `global.exitem_B` sea 0; forzándolo a 1 funciona entero en PC (STOP, mundo gris, reloj). En partida nueva solo lo pone a 1 una compra en la tienda de Nitori (`purchase_Step`) o cargar partida (`save_temp[109]`). Ruta automática hasta el reloj, el evento de 6304,2000 y la tienda: hecha, pero `exitem_B` sigue en 0. Falta saber si el juego original pide algo más o es un fallo del motor (probar en Steam) |
+| 1.10 | Parada del tiempo | 🟡 | Visto por el usuario en PC (22-12): mantener el ataque (Z / cuadrado), soltar → `slow` («SNAIL»); cruza la puerta giratoria y el foso de stage00 igual que el original (física del salto idéntica, leída en memoria del original). `exitem_B` vale 0 también en el original: no era la causa. Falta verlo en la Vita (cuadrado = `p_button00`) |
 | 1.11 | Siluetas y superficies vacías (`gpu_set_fog`, `draw_surface_general`) y los 3 shaders | ⬜ | Hoy no hacen nada |
 | 1.13 | Que el recorrido no se pare con diálogos ni carteles, y medir el final de stage02 | ✅ | El recorrido quita diálogos y objetos que recoger, y pasa solo la introducción |
 | 1.14 | Enemigos caros de stage02: `NSenemy_0_41` (Step) y `NSenemy_0_44` (Draw) | 🔶 | Hecho ✅: `NSenemy_0_41` de 9,4 a 5,2 ms por fotograma con consultas de choque directas (`gPuntos` en `yyc.cpp`, `puntoEnObjeto` en `runtime.cpp`). Se apagan con `save/sinrapidas` o `VS_PUNTOS=0`; `VS_PUNTOS=2` comprueba (1.319.000 consultas, 0 distintas). Falta: `NSenemy_0_44` (dibujo, 3,9 ms). Sin cambiar daño ni choques |
@@ -95,12 +95,13 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 | 1.19 | Pasos de lógica sueltos de 29 a 52 ms (instalaciones 39 y 40) | ✅ | No son del juego: los cuatro caen en el fotograma siguiente al salto del recorrido a otro punto |
 | 1.12 | Jefes: PC y luego Vita | 🔶 | PC: los 8 (`NSenemy_0_08` Meiling, `0_12` Marisa, `0_28` Patchouli, `0_46` Remilia, `0_60` Nitori, `0_0a` y `0_1a` Reimu, `0_3a` Cirno) salen y pelean con 0 avisos. Peor: Patchouli, 238 ms en una recarga de sala. Vita, instalación 45, con Sakuya en movimiento: Meiling, Reimu (las dos fases) y Cirno a 60; Marisa, Patchouli, Remilia y Nitori a 57-58 pasos/s, con un 20-43 % de fotogramas sin dibujar. La lógica sube a 11-13 ms (antes 7-8). 0 avisos, 0 cierres |
 | 1.20 | Teclas al azar en las pruebas | ✅ | No marcaban `vk_anykey`, y `input_task` solo lee las teclas si hay alguna pulsada: Sakuya no hacía nada en ninguna medida. Corregido; con mando (la Vita) también pulsan los botones. El recorrido de 156 puntos aguanta en PC con Sakuya activa (0 avisos). Nueva referencia: huellas `e9894a6aab`, imágenes `6c9eae5288` |
+| 1.21 | El recorrido deja a Sakuya sin caminar | ⬜ | Al quitar el diálogo de la intro de stage00, `input_task` sigue ignorando el movimiento (ataca, pero no anda); el teletransporte de `pos` también la bloquea. Las medidas de 47-54 son con Sakuya quieta atacando |
 
 ### Fase 2 · Todo el juego en PC 🔶
 
 - 🟡 Recorrido por puntos: 156 de 156, con 60 fotogramas en cada uno.
 - ⬜ Todos los jefes, funciones que falten y eventos raros, con 0 avisos.
-- ⬜ Guardar y cargar, opciones y controles. `ini_section_exists` y `file_text_open_append` están vacías.
+- 🟡 Guardar y cargar: **funciona en PC, visto por el usuario** (22-12): «save completed» escribe `game0.sav` (1000 líneas base64, como el original) y se carga en el teléfono; hora local. Faltan opciones y controles, y verlo en la Vita.
 
 ### Fase 3 · Todo el juego en la Vita ⬜
 
@@ -136,7 +137,7 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 ## Próximos pasos
 
 1. Lógica de stage02 con Sakuya activa (biblioteca x 4880: 11 ms y 52 pasos/s) y de los jefes de stage02 a stage04.
-2. Parada del tiempo: ver qué pone `exitem_B` en el juego original.
+2. Ver en la Vita la parada del tiempo (cuadrado) y guardar/cargar; arreglar el recorrido (1.21) y repetir las medidas con Sakuya andando.
 3. El parón suelto de 470 ms (1.17). El coste directo del humo sigue sin medir.
 4. Fotogramas sin dibujar en stage00 (12-35 %) y stage05 4880,1727 (50 %).
 
@@ -182,3 +183,4 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 21-12 | Roadmap rehecho con las reglas de `_VitaComun`. Corregido: decía que stage00 iba "casi todo a 60" | – |
 | 21-12 | Recorrido de 156 puntos con Sakuya en movimiento (47-49): 131 limpios, 6 por debajo de 60. Jefes (45). Causa de la parada del tiempo (`exitem_B`). LiveArea con arte propio (46, fuera de git) | ✅ medido |
 | 21-12 | Atajos de `collision_circle` (cuchillos), `draw_rectangle` (agua) y `draw_sprite_ext`: PC idéntico; Vita 50-51 sin mejora clara por el ruido. Azar del juego fijo en la Vita (`save/det`): dos pasadas (52-53) casi idénticas. Falta: la misma pasada con `sinrapidas` para medir lo que ganan | 🔶 |
+| 22-12 | Guardar y cargar en PC: `file_text_open_append`, `file_text_writeln`, `ini_section_exists`; hora local en `date_current_datetime`. Parada del tiempo aclarada con la memoria del juego original (es el ataque cargado). Visto por el usuario jugando en nuestro motor | ✅ PC |

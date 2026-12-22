@@ -97,9 +97,8 @@ static const char* kB64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0
 VS_FN(base64_encode) { std::string s = a[0].toString(), r; for (size_t i = 0; i < s.size(); i += 3) { uint32_t v = (uint8_t)s[i] << 16; if (i + 1 < s.size()) v |= (uint8_t)s[i + 1] << 8; if (i + 2 < s.size()) v |= (uint8_t)s[i + 2]; r += kB64[v >> 18]; r += kB64[v >> 12 & 63]; r += i + 1 < s.size() ? kB64[v >> 6 & 63] : '='; r += i + 2 < s.size() ? kB64[v & 63] : '='; } return Value::str(r); }
 VS_FN(base64_decode) { std::string s = a[0].toString(), r; uint32_t v = 0; int b = 0; for (char ch : s) { const char* p = ch ? std::strchr(kB64, ch) : nullptr; if (!p) continue; v = v << 6 | (uint32_t)(p - kB64); b += 6; if (b >= 8) { b -= 8; r += (char)(v >> b & 255); } } return Value::str(r); }
 #define NADA(f) VS_FN(f) { return Value(0.0); }
-// pendientes de verdad: gpu_set_fog (silueta de color), draw_surface_general, ini_section_exists, file_text_open_append
-NADA(gpu_set_fog) NADA(draw_surface_general) NADA(ini_section_exists) NADA(file_text_writeln)
-VS_FN(file_text_open_append) { return Value(-1.0); }
+// pendientes de verdad: gpu_set_fog (silueta de color), draw_surface_general (ini_section_exists y file_text_* estan en fn_core/fn_momo)
+NADA(gpu_set_fog) NADA(draw_surface_general)
 NADA(window_get_x) NADA(window_get_y) NADA(window_set_position) NADA(switch_controller_vibrate_hd) NADA(switch_controller_is_at_rest) NADA(switch_accounts_select_account) NADA(steam_clear_achievement)
 VS_FN(gamepad_button_count) { return Value(16.0); }
 } // namespace vs

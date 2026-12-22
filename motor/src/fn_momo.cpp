@@ -1,6 +1,9 @@
 // Momodora (ruta mixta): funciones integradas de GMS 1.4 que usa Momodora y que el runner de Valdis no tenia.
 // Lo que necesita graficos nuevos (superficies, shaders) es de momento un sustituto que no dibuja: ver docs/RUTA_MIXTA.md.
 #include "bgio.h"
+#ifdef __vita__
+#include <psp2/rtc.h>
+#endif
 #include "runtime.h"
 #include "gfx.h"
 namespace gfx { extern int gSurfDiv; }
@@ -46,7 +49,19 @@ VS_FN(randomize) { if (!g.det) g.rng->seed((uint32_t)std::time(nullptr)); return
 VS_FN(color_get_red) { return Value((double)((uint32_t)a[0].num() & 255)); }
 VS_FN(color_get_green) { return Value((double)(((uint32_t)a[0].num() >> 8) & 255)); }
 VS_FN(color_get_blue) { return Value((double)(((uint32_t)a[0].num() >> 16) & 255)); }
-VS_FN(date_current_datetime) { return Value((double)(g.det ? (std::time_t)1766300000 : std::time(nullptr)) / 86400.0 + 25569.0); }   // dias desde 30-12-1899
+// hora local, como GMS (la partida guarda "hh:mm dd/mm/aaaa"; antes salia en UTC)
+static double ahoraLocal() {
+#ifdef __vita__
+    SceDateTime t; sceRtcGetCurrentClockLocalTime(&t);
+    std::tm m{}; m.tm_year = t.year - 1900; m.tm_mon = t.month - 1; m.tm_mday = t.day; m.tm_hour = t.hour; m.tm_min = t.minute; m.tm_sec = t.second;
+#else
+    std::time_t s = std::time(nullptr); std::tm m = *std::localtime(&s);
+#endif
+    int y = m.tm_year + 1900, mo = m.tm_mon + 1; const int a = (14 - mo) / 12, yy = y + 4800 - a, mm = mo + 12 * a - 3;
+    const long jdn = m.tm_mday + (153 * mm + 2) / 5 + 365L * yy + yy / 4 - yy / 100 + yy / 400 - 32045;   // dia juliano
+    return (double)(jdn - 2415019) + (m.tm_hour * 3600 + m.tm_min * 60 + m.tm_sec) / 86400.0;          // dias desde 30-12-1899
+}
+VS_FN(date_current_datetime) { return Value(g.det ? 1766300000.0 / 86400.0 + 25569.0 : ahoraLocal()); }
 VS_FN(date_get_hour) { double d = a[0].num(); double f = d - std::floor(d); return Value(std::floor(f * 24)); }
 VS_FN(date_get_minute) { double d = a[0].num(); double f = d - std::floor(d); return Value(std::fmod(std::floor(f * 1440), 60.0)); }
 
@@ -92,7 +107,7 @@ VS_FN(file_text_open_read) {
 }
 VS_FN(file_text_open_write) {
     auto t = std::make_unique<TextFile>(); t->write = true; t->path = g.savePath(a[0].toString());
-    gTF.push_back(std::move(t)); return Value((double)(gTF.size() - 1));
+    logf("[archivo] escribir %s%c", t->path.c_str(), 10); gTF.push_back(std::move(t)); return Value((double)(gTF.size() - 1));
 }
 static TextFile* tf(const Value& v) { int i = v.ival(); return i >= 0 && i < (int)gTF.size() ? gTF[i].get() : nullptr; }
 VS_FN(file_text_close) {
@@ -114,6 +129,12 @@ VS_FN(file_text_read_string) {
     return Value::str(r);
 }
 VS_FN(file_text_write_string) { TextFile* t = tf(a[0]); if (t) t->out += a[1].toString(); return Value(); }
+VS_FN(file_text_writeln) { TextFile* t = tf(a[0]); if (t) t->out += "\r\n"; return Value(); }   // Luna Nights: la partida (gameN.sav) va linea a linea
+VS_FN(file_text_open_append) {   // lo que ya hubiera en el archivo y se sigue escribiendo al final
+    auto t = std::make_unique<TextFile>(); t->write = true; t->path = g.savePath(a[0].toString());
+    std::string prev; if (bgio::read(t->path, prev)) t->out = prev;
+    logf("[archivo] anadir %s%c", t->path.c_str(), 10); gTF.push_back(std::move(t)); return Value((double)(gTF.size() - 1));
+}
 
 // ------------------------------------------------------------------ ds_list / ds_map / ds_queue / ds_grid
 static std::vector<Value>* L(Game& g, const Value& v) { int i = v.ival(); return i >= 0 && i < (int)g.dsLists.size() ? g.dsLists[i].get() : nullptr; }
