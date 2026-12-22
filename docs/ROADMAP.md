@@ -137,7 +137,7 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 ## Próximos pasos
 
 1. Lógica de stage02 con Sakuya activa (biblioteca x 4880: 11 ms y 52 pasos/s) y de los jefes de stage02 a stage04.
-2. Ver en la Vita la parada del tiempo (cuadrado) y guardar/cargar; arreglar el recorrido (1.21) y repetir las medidas con Sakuya andando.
+2. Botones físicos en la Vita (cruz: cámara lenta; cuadrado: parar el tiempo), jugando el usuario. Terminar 1.21 (puntos tras teletransporte) y repetir las medidas con Sakuya andando.
 3. El parón suelto de 470 ms (1.17). El coste directo del humo sigue sin medir.
 4. Fotogramas sin dibujar en stage00 (12-35 %) y stage05 4880,1727 (50 %).
 
