@@ -25,6 +25,7 @@
 #include <vector>
 #include <cstdlib>
 #include <dirent.h>
+namespace vs { struct Instance; bool yycInstSetN(Instance*, const std::string&, double); }
 
 namespace vs {
 extern long gWarnCount;   // vm.cpp: avisos distintos emitidos
@@ -129,8 +130,13 @@ void monkeyStep(Game& g) {
         auto setKey = [&](int kc, bool on) { in.down[kc] = on; in.pressed[kc] = on && !in.prev[kc]; in.released[kc] = !on && in.prev[kc]; };
         // Luna Nights: al entrar en una sala input_task pone ignore_A y no lee nada hasta que se suelta todo (y las teclas al
         // azar casi nunca estan todas sueltas a la vez): los 20 primeros frames de cada sala, nada pulsado
-        static int sala = -1, desde = 0; if (g.room != sala) { sala = g.room; desde = g.frame; }
+        static int sala = -1, desde = 0, dial = -1, punto = -2;   // 1.21: tambien al cerrar un dialogo y en cada punto del recorrido
+        if (g.room != sala || gTourDial != dial || gTourIdx != punto) { sala = g.room; dial = gTourDial; punto = gTourIdx; desde = g.frame; }
         static int quieto = std::getenv("VS_MKQUIETO") ? std::atoi(std::getenv("VS_MKQUIETO")) : 20;
+        if (gTourOn && g.frame - desde == quieto) {   // 1.21: fin de la pausa sin dialogo abierto = como el final natural de un dialogo
+            bool hay = false; for (auto& i : g.insts) hay |= i && i->alive && g.d.objects[i->obj].name == "textbox";
+            if (!hay) for (auto& i : g.insts) if (i && i->alive && g.d.objects[i->obj].name == "input_task") vs::yycInstSetN(i.get(), "ignore_A", 0);
+        }
         if (g.frame - desde < quieto) { for (size_t k = 0; k < gMkKeys.size() && k < 16; k++) { hold[k] = 0; setKey(gMkKeys[k], false); } setKey(37, false); setKey(39, false); return; }
         for (size_t k = 0; k < gMkKeys.size() && k < 16; k++) { if (hold[k] > 0) hold[k]--; else if (mkRand() % 12 == 0) hold[k] = 2 + (int)(mkRand() % 40); setKey(gMkKeys[k], hold[k] > 0); }
         setKey(37, gMk.dir < 0); setKey(39, gMk.dir > 0);
@@ -540,9 +546,14 @@ void debugTourBeforeStep(Game& g) {
     static const bool tourDial = std::getenv("VS_TOURDIAL") || testExists(gSaveDir, "conversaciones");   // pruebas: deja los dialogos (jugar de verdad)
     if (gTourOn && gTourIdx >= 0 && !tourDial) {   // recorrido (Luna Nights): fuera los dialogos (al teletransportar se quedan abiertos y falsean la medida:
         // ~6 ms en la Vita) y los objetos que recoger (su cartel pausa el juego). Solo en esta prueba, nunca jugando.
-        bool dial = false;
+        bool dial = false; std::vector<Instance*> fuera;
         for (auto& i : g.insts) if (i && i->alive) { const std::string& n = g.d.objects[i->obj].name;
-            if (n == "textbox") { dial = true; i->alive = false; } else if (n.compare(0, 7, "NSitem_") == 0) i->alive = false; }
+            if (n == "textbox") { dial = true; fuera.push_back(i.get()); } else if (n.compare(0, 7, "NSitem_") == 0) i->alive = false; }
+        // 1.21: el dialogo se cierra con su evento Destroy (antes alive = false: el de la intro de stage00 dejaba a Sakuya sin andar)
+        for (Instance* i : fuera) if (i->alive) g.destroyInstance(i, true);
+        bool yycInstSetN(Instance*, const std::string&, double);
+        if (dial)   // como el final natural del dialogo: input_task vuelve a leer los botones de juego
+            for (auto& i : g.insts) if (i && i->alive && g.d.objects[i->obj].name == "input_task") yycInstSetN(i.get(), "ignore_A", 0);
         if (dial) gTourDial++;
     }
     { static const char* lo = std::getenv("VS_OBJETOS");   // pruebas (PC): objetos vivos en los fotogramas "a,b,c"
