@@ -522,6 +522,19 @@ VS_FN(ini_open) {
         if (v.size() >= 2 && v.front() == '"' && v.back() == '"') v = v.substr(1, v.size() - 2);
         g.ini[sec][k] = v;
     }
+#ifdef __vita__
+    // Vita: botones por defecto pedidos por el usuario (22-12): cuadrado golpear, cruz saltar, circulo parar el tiempo,
+    // triangulo habilidad (el juego trae los de Xbox: A golpear, B saltar, X parar, Y habilidad). Solo si siguen los de
+    // fabrica: lo que el jugador reasigne en SETTING se respeta. Confirmar (cruz) y cancelar (circulo) no cambian.
+    if (g.iniPath.size() >= 10 && g.iniPath.compare(g.iniPath.size() - 10, 10, "config.ini") == 0) {
+        auto it = g.ini.find("keyconfig");
+        if (it != g.ini.end()) {
+            auto& kc = it->second; static const char* k[4] = {"b00", "b01", "b02", "b03"};
+            bool fabrica = true; for (int i = 0; i < 4; i++) { auto j = kc.find(k[i]); fabrica &= j != kc.end() && std::atof(j->second.c_str()) == 32769 + i; }
+            if (fabrica) { static const char* n[4] = {"32771.000000", "32769.000000", "32770.000000", "32772.000000"}; for (int i = 0; i < 4; i++) kc[k[i]] = n[i]; g.iniDirty = true; }
+        }
+    }
+#endif
     return Value();
 }
 VS_FN(ini_section_exists) { return Value(g.ini.count(a[0].toString()) ? 1.0 : 0.0); }
@@ -531,7 +544,16 @@ static const std::string* iniGet(Game& g, const Value& s, const Value& k) {
     auto jt = it->second.find(k.toString()); if (jt == it->second.end()) return nullptr;
     return &jt->second;
 }
-VS_FN(ini_read_real) { const std::string* v = iniGet(g, a[0], a[1]); return v ? Value(std::atof(v->c_str())) : a[2]; }
+VS_FN(ini_read_real) {
+    const std::string* v = iniGet(g, a[0], a[1]); if (v) return Value(std::atof(v->c_str()));
+#ifdef __vita__
+    if (a[0].toString() == "keyconfig") {   // sin config.ini todavia: los botones de la Vita (ver ini_open)
+        const std::string k = a[1].toString(); static const double n[4] = {32771, 32769, 32770, 32772};
+        if (k.size() == 3 && k[0] == 'b' && k[1] == '0' && k[2] >= '0' && k[2] <= '3') return Value(n[k[2] - '0']);
+    }
+#endif
+    return a[2];
+}
 void langTranslateRead(std::string& s);   // lang.cpp: textos guardados en la partida, al idioma activo
 VS_FN(ini_read_string) { const std::string* v = iniGet(g, a[0], a[1]); std::string r = v ? *v : a[2].toString(); langTranslateRead(r); return Value::str(r); }
 VS_FN(ini_write_real) {
