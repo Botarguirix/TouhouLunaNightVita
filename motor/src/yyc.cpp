@@ -363,6 +363,9 @@ static Instance* primero(int t) {   // la primera de targets(t)
 }
 static void getT(CPU* c, int off) {
     int t = (int)ARG(0), id = (int)ARG(1) + off, idx = (int)ARG(2); uint32_t out = ARG(3); rfresh(out);
+#ifndef __vita__
+    if (gCuentaF >= 0 && G && G->frame == gCuentaF) gCuenta["getT objetivo " + std::to_string(t < 0 || t >= 100000 ? t : -9) + (idx == SIN_IDX ? "" : " con indice")]++;
+#endif
     if (t == -5) { getVar(nullptr, gGlobalBlk, id, idx, out); ret32(c, 1); return; }
     if (gPuente) if (Instance* i = primero(t)) { getVar(i, guestOf(i), id, idx, out); ret32(c, 1); return; }
     std::vector<Instance*> v; targets(t, v);

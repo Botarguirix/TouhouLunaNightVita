@@ -19,6 +19,14 @@ for p in sorted(glob.glob('work/mixta/gen/xl_*.c')):
     s = re.sub(r'esp -= 4; ST32\(esp, (0x[0-9a-f]+u)\); SAVE\(\); IMP_Ed35c50\(c\); LOADK\(\1\);', r'XI_Ed35c50(\1);', s)
     # real a entero (las explosiones lo llaman ~900 veces por fotograma): XI_Ed37310 en linea
     s = re.sub(r'esp -= 4; ST32\(esp, (0x[0-9a-f]+u)\); SAVE\(\); IMP_Ed37310\(c\); LOADK\(\1\);', r'XI_Ed37310(\1);', s)
+    # lectura de variable con tabla directa (~1600 por fotograma): XI_Ed1a3a0 en linea
+    s = re.sub(r'esp -= 4; ST32\(esp, (0x[0-9a-f]+u)\); SAVE\(\); IMP_Ed1a3a0\(c\); LOADK\(\1\);', r'XI_Ed1a3a0(\1);', s)
+    # lectura de global por objetivo (-5): XI_Ed1afb0 en linea
+    s = re.sub(r'esp -= 4; ST32\(esp, (0x[0-9a-f]+u)\); SAVE\(\); IMP_Ed1afb0\(c\); LOADK\(\1\);', r'XI_Ed1afb0(\1);', s)
+    # escritura de variable con tabla directa: XI_Ed1af30 en linea
+    s = re.sub(r'esp -= 4; ST32\(esp, (0x[0-9a-f]+u)\); SAVE\(\); IMP_Ed1af30\(c\); LOADK\(\1\);', r'XI_Ed1af30(\1);', s)
+    # liberar valor sin texto ni array: XI_E4048e0 en linea
+    s = re.sub(r'esp -= 4; ST32\(esp, (0x[0-9a-f]+u)\); SAVE\(\); IMP_E4048e0\(c\); LOADK\(\1\);', r'XI_E4048e0(\1);', s)
     if s != o and 'xl_rapidas.h' not in s: s = re.sub(r'(#include "[^"]+"\r?\n)', r'\1#include "xl_rapidas.h"\n', s, count=1)
     if s != o: open(p, 'w', encoding='utf8', newline='').write(s); print('enganchado', p)
 assert hechas == set(F), set(F) - hechas

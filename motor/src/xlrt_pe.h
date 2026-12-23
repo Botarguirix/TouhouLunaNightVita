@@ -172,11 +172,23 @@ static inline const char *xl_cstr(uint32_t p) { uint32_t b = LD32(p); return b &
 /* llamada general a funcion integrada (self, other, resultado, n, id, RValue**): array_length_1d aqui mismo si el resultado no guarda texto ni array */
 #define XI_Ed34d50(s) do { uint32_t id_ = LD32(esp + 16), r_ = LD32(esp + 8), rk_ = LD32(r_ + 12) & 0xffffffu;     if (id_ < xl_nlkind && xl_lkind[id_] == 1 && LD32(esp + 12) >= 1 && rk_ != 1 && rk_ != 2) { uint32_t v_ = LD32(LD32(esp + 20)), a_ = LD32(v_); double n_ = 0;         if ((LD32(v_ + 12) & 0xffffffu) == 2 && a_) n_ = LD32(a_ + 16) ? (double)LD32(LD32(a_ + 4)) : 0;         ST64(r_, DQ(n_)); ST32(r_ + 8, 0); ST32(r_ + 12, 0); eax = r_; } else XI_SLOW(Ed34d50, s); } while (0)
 #define XI_Ed37310(s) do { uint32_t a_ = LD32(esp); if (xl_rapidas && (LD32(a_ + 12) & 0xffffffu) == 0) eax = cvtt_d(QD(LD64(a_))); else XI_SLOW(Ed37310, s); } while (0)   // real a entero
+// lectura de variable: (objeto, id, indice, salida). Camino rapido si el objeto tiene tabla directa (16 bytes por casilla, 3100), sin indice
+// y el valor no lleva cuenta de referencias (numero, entero, logico o sin definir): copia los 16 bytes como rcopy en yyc.cpp
+#define XI_Ed1a3a0(s) do { uint32_t g_ = LD32(esp), sl_ = LD32(esp + 4) - 100000u, t_ = 0, k_ = 0, q_ = 0; if (xl_rapidas && g_ && (t_ = LD32(g_ + 4)) != 0 && sl_ < 3100u && LD32(esp + 8) == 0x80000000u && ((k_ = LD32((q_ = t_ + 16u * sl_) + 12) & 0xffffffu) == 0 || k_ == 5 || k_ == 7 || k_ == 10 || k_ == 13)) { uint32_t o_ = LD32(esp + 12); ST64(o_, LD64(q_)); ST64(o_ + 8, LD64(q_ + 8)); eax = 1; } else XI_SLOW(Ed1a3a0, s); } while (0)
+// lectura por objetivo (objetivo, casilla, indice, salida): camino rapido solo para global (-5), con la misma condicion que XI_Ed1a3a0;
+// el bloque global esta en [0x117d930] (PGLOBAL en yyc.cpp) y siempre tiene tabla directa
+#define XI_Ed1afb0(s) do { uint32_t g_ = 0, sl_ = LD32(esp + 4), t_ = 0, k_ = 0, q_ = 0; if (xl_rapidas && LD32(esp) == 0xfffffffbu && (g_ = LD32(0x117d930u)) != 0 && (t_ = LD32(g_ + 4)) != 0 && sl_ < 3100u && LD32(esp + 8) == 0x80000000u && ((k_ = LD32((q_ = t_ + 16u * sl_) + 12) & 0xffffffu) == 0 || k_ == 5 || k_ == 7 || k_ == 10 || k_ == 13)) { uint32_t o_ = LD32(esp + 12); ST64(o_, LD64(q_)); ST64(o_ + 8, LD64(q_ + 8)); eax = 1; } else XI_SLOW(Ed1afb0, s); } while (0)
+// escritura de variable (objeto, id, indice, entrada): camino rapido con tabla directa, sin indice, y si ni el valor viejo ni el nuevo
+// llevan cuenta de referencias (numero, entero, logico o sin definir): copia los 16 bytes como rcopy en yyc.cpp
+#define XI_SIMPLE(k) ((k) == 0 || (k) == 5 || (k) == 7 || (k) == 10 || (k) == 13)
+#define XI_Ed1af30(s) do { uint32_t g_ = LD32(esp), sl_ = LD32(esp + 4) - 100000u, t_ = 0, q_ = 0, n_ = 0; if (xl_rapidas && g_ && (t_ = LD32(g_ + 4)) != 0 && sl_ < 3100u && LD32(esp + 8) == 0x80000000u && XI_SIMPLE(LD32((q_ = t_ + 16u * sl_) + 12) & 0xffffffu) && XI_SIMPLE(LD32((n_ = LD32(esp + 12)) + 12) & 0xffffffu)) { if (n_ != q_) { ST64(q_, LD64(n_)); ST64(q_ + 8, LD64(n_ + 8)); } eax = 1; } else XI_SLOW(Ed1af30, s); } while (0)
+// liberar un valor: si no es texto ni array solo queda sin definir (rfree + rfresh en yyc.cpp)
+#define XI_E4048e0(s) do { uint32_t p_ = LD32(esp), k_ = LD32(p_ + 12) & 0xffffffu; if (xl_rapidas && k_ != 1 && k_ != 2) { ST64(p_, 0); ST32(p_ + 8, 0); ST32(p_ + 12, 5); eax = 0; } else XI_SLOW(E4048e0, s); } while (0)
 #define XI_Ed35fa0(s) do { uint32_t a_ = LD32(esp);     if ((LD32(a_ + 12) & 0xffffffu) == 0) eax = QD(LD64(a_)) > 0.5; else XI_SLOW(Ed35fa0, s); } while (0)
 /* elemento de array para escribir (arrLval de yyc.cpp), solo el caso comun: array propio (o sin compartir), fila 0, casilla que ya existe.
    El agua (water_ob, wall_water_ob) escribe ~730 por fotograma. Lo demas (crecer, copiar al escribir, indices raros) por el motor */
 extern int xl_rapidas;
-#define XI_Ed35c50(s) do { uint32_t v_ = LD32(esp), i_ = LD32(esp + 4), a_ = 0, f_ = 0;     if (xl_rapidas && (LD32(v_ + 12) & 0xffffffu) == 2 && (a_ = LD32(v_)) != 0 && i_ < 32000u && (LD32(a_ + 8) == v_ || LD32(a_) <= 1)         && LD32(a_ + 16) > 0 && (f_ = LD32(a_ + 4)) != 0 && i_ < LD32(f_)) { ST32(a_ + 8, v_); eax = LD32(f_ + 4) + 16u * i_; }     else XI_SLOW(Ed35c50, s); } while (0)
+#define XI_Ed35c50(s) do { uint32_t v_ = LD32(esp), i_ = LD32(esp + 4), a_ = 0, f_ = 0, r_ = 0, k_ = 0; if (xl_rapidas && (LD32(v_ + 12) & 0xffffffu) == 2 && (a_ = LD32(v_)) != 0 && i_ < 0x7fffffffu && (LD32(a_ + 8) == v_ || LD32(a_) <= 1) && (r_ = i_ / 32000u) < LD32(a_ + 16) && (f_ = LD32(a_ + 4)) != 0 && (k_ = i_ - r_ * 32000u) < LD32(f_ + 8u * r_)) { ST32(a_ + 8, v_); eax = LD32(f_ + 8u * r_ + 4) + 16u * k_; } else XI_SLOW(Ed35c50, s); } while (0)   // tambien 2D (fila * 32000 + columna)
 #ifdef XL_NOCHECK   /* Vita: sin presupuesto contra bucles infinitos (lo vigila la version de PC) */
 #define BUDGET() do { } while (0)
 #else
