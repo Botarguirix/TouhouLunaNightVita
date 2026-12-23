@@ -154,8 +154,9 @@ void Game::drawInstanceDefault(Instance* i) {
 
 // ------------------------------------------------------------------ fuentes (font_add_sprite)
 struct RGlyph { SFrame f; double w = 0, offset = 0; bool valid = false; };
-struct RFont { int first = 32; std::vector<RGlyph> glyphs; double lineH = 16, spaceW = 8; int spr = -1; double sep = 0; bool prop = true; };
+struct RFont { int first = 32; std::vector<RGlyph> glyphs; double lineH = 16, spaceW = 8; int spr = -1; double sep = 0; bool prop = true; double ox = 0, oy = 0; };   // ox, oy: origen del sprite (fuentes de sprite)
 static std::vector<RFont> gFonts;
+static const bool gOrigenFuente = std::getenv("VS_SINORIGENFUENTE") == nullptr;   // comparar: VS_SINORIGENFUENTE=1, como antes
 
 static const RGlyph* glyphFor(const RFont& f, uint32_t ch) {
     int k = (int)ch - f.first;
@@ -446,7 +447,8 @@ void Game::drawText(double x, double y, const std::string& s0, double xs, double
     };
     auto glyphQuad = [&](const RGlyph* g, double cx, double cy, const uint32_t cc[4], bool rot180) {
         const SFrame& fr = g->f;
-        double lx0 = cx + (fr.tx - g->offset), ly0 = cy + fr.ty, lx1 = lx0 + fr.sw, ly1 = ly0 + fr.sh;
+        // fuente de sprite: como GameMaker, cada letra se dibuja con el origen del sprite (time_number_sprite, el "100" del reloj, lo tiene en 6,9)
+        double lx0 = cx + (fr.tx - g->offset) - (gOrigenFuente ? f.ox : 0), ly0 = cy + fr.ty - (gOrigenFuente ? f.oy : 0), lx1 = lx0 + fr.sw, ly1 = ly0 + fr.sh;
         float xy[8]; P(lx0, ly0, xy[0], xy[1]); P(lx1, ly0, xy[2], xy[3]); P(lx1, ly1, xy[4], xy[5]); P(lx0, ly1, xy[6], xy[7]);
         float u0 = (float)fr.sx, v0 = (float)fr.sy, u1 = (float)(fr.sx + fr.sw), v1 = (float)(fr.sy + fr.sh);
         float uv[8] = {u0, v0, u1, v0, u1, v1, u0, v1};
@@ -542,6 +544,7 @@ void Game::drawText(double x, double y, const std::string& s0, double xs, double
 
 VS_FN(font_add_sprite) {
     int spr = a[0].ival(); RFont f; f.first = a[1].ival(); f.prop = a[2].truthy(); f.sep = a[3].num(); f.spr = spr;
+    if (spr >= 0 && spr < (int)g.sprites.size()) { f.ox = g.sprites[spr].ox; f.oy = g.sprites[spr].oy; }
     if (spr >= 0 && spr < (int)g.sprites.size()) {
         const RSprite& s = g.sprites[spr];
         f.lineH = s.h; f.spaceW = std::max(1.0, s.w / 3.0);
@@ -579,13 +582,16 @@ static void ensureDataFonts(Game& g) {
             f.glyphs[gl.ch - lo] = rg;
             if (gl.ch == ' ') f.spaceW = gl.shift;
         }
+        if (std::getenv("VS_FUENTES")) { int ix = (int)gDataFont.size(); for (auto& gl : df.glyphs) if (gl.ch >= '0' && gl.ch <= '9') logf("[fuente] %d '%c' x=%d y=%d w=%d h=%d shift=%d offset=%d\n", ix, gl.ch, gl.x, gl.y, gl.w, gl.h, gl.shift, gl.offset); }
         gDataFont.push_back((int)gFonts.size());
         gFonts.push_back(f);
     }
 }
 // Momodora: font_add_sprite_ext(sprite, cadena_de_caracteres, proporcional, separacion): el fotograma k es el caracter k
 VS_FN(font_add_sprite_ext) {
+    if (std::getenv("VS_FUENTES")) { int sp = a[0].ival(); if (sp >= 0 && sp < (int)g.sprites.size()) { const RSprite& s = g.sprites[sp]; logf("[fuente_spr] indice %d sprite %s %dx%d origen %d,%d prop %d sep %.1f\n", (int)gFonts.size(), s.name.c_str(), s.w, s.h, (int)s.ox, (int)s.oy, (int)a[2].truthy(), a[3].num()); } }
     int spr = a[0].ival(); std::string map = a[1].toString(); RFont f; f.prop = a[2].truthy(); f.sep = a[3].num(); f.spr = spr;
+    if (spr >= 0 && spr < (int)g.sprites.size()) { f.ox = g.sprites[spr].ox; f.oy = g.sprites[spr].oy; }
     std::vector<uint32_t> cps; decodeUtf8(map, cps);
     if (spr >= 0 && spr < (int)g.sprites.size() && !cps.empty()) {
         const RSprite& s = g.sprites[spr];
@@ -629,7 +635,7 @@ double momoTextHeight(Game& g, const std::string& s, double sep, double w) {
     const RFont& f = gFonts[g.fontCur]; std::vector<std::string> lines; splitLines(f, s, w, lines);
     return (sep > 0 ? sep : f.lineH) * lines.size();
 }
-VS_FN(draw_set_halign) { g.drawHalign = a[0].ival(); return Value(); }
+VS_FN(draw_set_halign) { g.drawHalign = a[0].ival(); if (static const char* tl = std::getenv("VS_TEXTLOG"); tl && g.frame == std::atoi(tl)) logf("[alinear] %d\n", g.drawHalign); return Value(); }
 
 VS_FN(draw_text_color) {
     g.drawText(a[0].num(), a[1].num(), a[2].toString(), 1, 1, 0, bgr(a[3]), bgr(a[4]), bgr(a[5]), bgr(a[6]), a[7].num(), -1, -1);
@@ -647,6 +653,7 @@ VS_FN(draw_text_ext_transformed_color) {
 // ------------------------------------------------------------------ sprites
 VS_FN(draw_self) { if (c.self) g.drawInstanceDefault(c.self); return Value(); }
 VS_FN(draw_sprite) {
+    if (static const char* tl = std::getenv("VS_TEXTLOG"); tl && g.frame == std::atoi(tl)) { int sp = a[0].ival(); logf("[sprite] %s img=%.1f x=%.3f y=%.3f\n", sp >= 0 && sp < (int)g.sprites.size() ? g.sprites[sp].name.c_str() : "?", a[1].num(), a[2].num(), a[3].num()); }
     int spr = a[0].ival(); double sub = a[1].num(); if (sub < 0 && c.self) sub = c.self->image_index;
     g.drawSpriteFrame(spr, sub, a[2].num(), a[3].num(), 1, 1, 0, 0xFFFFFF, g.drawAlpha); return Value();
 }
