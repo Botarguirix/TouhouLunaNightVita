@@ -948,7 +948,10 @@ void Game::draw() {
         }
         fireAll(77);   // Post Draw (pantalla)
         DP(7);
-        { extern int gGuiW, gGuiH; gfx::setCamera(0, 0, gGuiW > 0 ? gGuiW : gWinW, gGuiH > 0 ? gGuiH : gWinH, 0, 0, gWinW, gWinH, 0); }
+        // GMS: sin display_set_gui_size, la capa GUI mide lo que la superficie de la aplicacion (Luna: 640x360). Antes media lo que la
+        // ventana (960x540): el fundido a negro de warp (rectangulo de 642x362) tapaba dos tercios y el reloj salia desplazado
+        { extern int gGuiW, gGuiH; static const bool vent = std::getenv("VS_GUIVENTANA") != nullptr; const bool app = !vent && appSurface >= 0 && appW > 0 && appH > 0;
+          gfx::setCamera(0, 0, gGuiW > 0 ? gGuiW : app ? appW : gWinW, gGuiH > 0 ? gGuiH : app ? appH : gWinH, 0, 0, gWinW, gWinH, 0); }
         fireAll(74); fireAll(64); fireAll(75);   // Draw GUI Begin / Draw GUI / Draw GUI End
         DP(8);
     }

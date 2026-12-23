@@ -13,8 +13,8 @@ for p in sorted(glob.glob('work/mixta/gen/xl_*.c')):
         if a + ' XL_RAPIDA' not in s: s = s.replace(a, f"{a} XL_RAPIDA({f}, {int(f in SIN_FL)});")
     if 'void F_401000(CPU *c) {' in s and 'xl_colsalta' not in s:   # TestCollision: principio de cada vuelta del bucle de tipos
         assert s.count('L4014cc:;') == 1; s = s.replace('L4014cc:;', 'L4014cc:; xl_colsalta(esp + 0x458u, esp + 0x468u, esp + 0x488u, esp + 0x478u, LD32(ebp + 8u));')
-    if 'void F_4059e0(CPU *c) {' in s and 'xl_colc' not in s:   # script collision_c (cuchillos): atajo nativo en yyc.cpp
-        s = s.replace('void F_4059e0(CPU *c) {', 'void F_4059e0(CPU *c) { if (xl_colc(c)) return;')
+    for f, n in (('4059e0', 'xl_colc'), ('406360', 'xl_coll'), ('406d60', 'xl_colr'), ('407760', 'xl_colp')):   # scripts collision_c/l/r/p: atajos nativos en yyc.cpp
+        if f'void F_{f}(CPU *c) {{' in s and n + '(c)' not in s: s = s.replace(f'void F_{f}(CPU *c) {{', f'void F_{f}(CPU *c) {{ if ({n}(c)) return;')
     if s != o and 'xl_rapidas.h' not in s: s = re.sub(r'(#include "[^"]+"\r?\n)', r'\1#include "xl_rapidas.h"\n', s, count=1)
     if s != o: open(p, 'w', encoding='utf8', newline='').write(s); print('enganchado', p)
 assert hechas == set(F), set(F) - hechas

@@ -107,8 +107,8 @@ VS_FN(instance_furthest) {
 }
 VS_FN(window_mouse_get_x) { return Value(0.0); }
 VS_FN(window_mouse_get_y) { return Value(0.0); }
-VS_FN(display_get_gui_width) { return Value((double)(gGuiW > 0 ? gGuiW : gWinW)); }
-VS_FN(display_get_gui_height) { return Value((double)(gGuiH > 0 ? gGuiH : gWinH)); }
+VS_FN(display_get_gui_width) { return Value((double)(gGuiW > 0 ? gGuiW : g.appSurface >= 0 && g.appW > 0 ? g.appW : gWinW)); }   // como la capa GUI en fn_draw.cpp
+VS_FN(display_get_gui_height) { return Value((double)(gGuiH > 0 ? gGuiH : g.appSurface >= 0 && g.appH > 0 ? g.appH : gWinH)); }
 
 // ---- vistas y camaras: la camara N es la de la vista N
 static ViewState& vw(Game& g, const Value& v) { return g.views[std::clamp(v.ival(), 0, 7)]; }

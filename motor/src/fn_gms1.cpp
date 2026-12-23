@@ -116,7 +116,7 @@ VS_FN(effect_create_above) { g.warnOnce("effect_create_above sin efecto"); retur
 VS_FN(ini_section_delete) { if (g.ini.erase(a[0].toString())) g.iniDirty = true; return Value(); }
 
 // ---- dibujo
-VS_FN(display_set_gui_size) { gGuiW = a[0].ival(); gGuiH = a[1].ival(); return Value(); }
+VS_FN(display_set_gui_size) { if (gGuiW != a[0].ival() || gGuiH != a[1].ival()) logf("[gui] tamano %dx%d%c", a[0].ival(), a[1].ival(), 10); gGuiW = a[0].ival(); gGuiH = a[1].ival(); return Value(); }
 VS_FN(draw_set_alpha_test) { return Value(); }
 VS_FN(draw_set_alpha_test_ref_value) { return Value(); }
 VS_FN(draw_line_width_colour) { gfx::line((float)a[0].num(), (float)a[1].num(), (float)a[2].num(), (float)a[3].num(), col(a[5]), col(a[6]), (float)g.drawAlpha, (float)a[4].num()); return Value(); }
