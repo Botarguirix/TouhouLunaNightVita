@@ -562,6 +562,58 @@ static inline __attribute__((always_inline)) bool puenteYa(CPU* c, const char* n
 #define YYG(sym, n, sig, rt) IMPL(sym) { if (gPuente && puenteYa(c, n)) return; static BuiltinFn f; static bool t; yyg(c, n, sig, rt, f, t); }
 YYGS(YYG)
 
+// ---- atajo del script collision_c (los cuchillos; 4059e0): list = ds_list_create(); with (arg3) { if (arg5 && id == other.id)
+// continue; c = collision_circle(arg0, arg1, arg2, id, arg4, CONST); if (c != noone) ds_list_add(list, c) } if (ds_list_empty(list))
+// { ds_list_destroy(list); list = noone } return list. Cada cuchillo lo llama con with(all): ~180 vueltas traducidas por llamada.
+// Aqui se hace lo mismo en C++ (mismo orden, mismas pruebas). gColC: 0 apagado (save/sincolc, VS_COLC=0), 1 encendido, 2 (PC)
+// hace los dos y compara las listas.
+int gColC = 1; static long gColCN = 0, gColCMal = 0;
+extern "C" void F_4059e0(CPU* c);
+static bool colcIds(CPU* c, std::vector<int>& out) {   // false: caso raro, que lo haga el original
+    const uint32_t sp = c->r[4]; auto A = [&](int n) { return LD32(sp + 4u * n); };
+    if (A(4) != 6) return false;
+    const uint32_t av = A(5); uint32_t q[6]; for (int k = 0; k < 6; k++) { q[k] = LD32(av + 4 * k); if (!q[k] || rkind(q[k]) != K_REAL) return false; }
+    static int ok = -1; static uint32_t cst = 0;
+    if (ok < 0) {   // comprobar una vez que las tablas del juego son las esperadas
+        auto fn = [](uint32_t a) { int id = (int)LD32(a); return id >= 0 && id < (int)gLName.size() ? gLName[id] : std::string("?"); };
+        cst = 0x117b268u;
+        ok = fn(0x10ec3ecu) == "ds_list_create" && fn(0x10ec3f4u) == "collision_circle" && fn(0x10ec3fcu) == "ds_list_add" && fn(0x10ec404u) == "ds_list_empty"
+             && fn(0x10ec3d4u) == "ds_list_destroy" && nombreVar((int)LD32(0x10ea344u)) == "id" && rkind(cst) == K_REAL;
+        logf("[atajos] collision_c nativo: %s%c", ok ? "listo" : "tablas distintas, se queda el original", 10);
+    }
+    if (!ok) return false;
+    const double t = rreal(q[3]); if (t != std::floor(t)) return false;
+    const int ti = (int)t; if (ti == -1 || ti == -2) return false;
+    Instance* self = hostOf(A(1)); if (!self) return false;
+    const double x = rreal(q[0]), y = rreal(q[1]), r = rreal(q[2]); const bool prec = rreal(q[4]) > 0.5, notme = rreal(q[5]) > 0.5, nm2 = rreal(cst) > 0.5;
+    static std::vector<Instance*> v; targets(ti, v); out.clear();
+    for (Instance* i : v) {
+        if (notme && i == self) continue;
+        if (nm2 || G->maskOf(i) < 0) continue;   // collision_circle(..., id, ..., notme) desde la propia instancia
+        double l, tp, rr, b; G->bbox(i, l, tp, rr, b);
+        const double dx = std::max({l - x, x - rr, 0.0}), dy = std::max({tp - y, y - b, 0.0});
+        if (dx * dx + dy * dy <= r * r && (!prec || G->rectInInstance(i, x - r, y - r, x + r, y + r, true))) out.push_back(i->id);
+    }
+    return true;
+}
+extern "C" int xl_colc(CPU* c) {
+    static bool dentro = false; if (!gColC || dentro || !G) return 0;
+    static std::vector<int> ids; if (!colcIds(c, ids)) return 0;
+    const uint32_t sp = c->r[4], res = LD32(sp + 12); Ctx cx{hostOf(LD32(sp + 4)), hostOf(LD32(sp + 8))};
+    static auto& reg = builtinRegistry(); static BuiltinFn fCrea = reg["ds_list_create"], fAdd = reg["ds_list_add"], fDes = reg["ds_list_destroy"], fSize = reg["ds_list_size"], fVal = reg["ds_list_find_value"];
+    if (gColC == 2) {   // comprobar: el original y comparar
+        dentro = true; F_4059e0(c); dentro = false; gColCN++;
+        std::vector<int> de; const double l = rreal(res);
+        if (l != -4) { Value a[2] = {Value(l), Value(0.0)}; const int n = fSize(*G, cx, a, 1).ival(); for (int k = 0; k < n; k++) { a[1] = Value((double)k); de.push_back(fVal(*G, cx, a, 2).ival()); } }
+        if (de != ids) { gColCMal++; warn1("COLLISION_C DISTINTO"); }
+        return 1;
+    }
+    Value nada; double lst = fCrea(*G, cx, &nada, 0).num();   // como el original: la lista se crea siempre (mismos numeros de lista despues)
+    for (int id : ids) { Value a[2] = {Value(lst), Value((double)id)}; fAdd(*G, cx, a, 2); }
+    if (ids.empty()) { Value a[1] = {Value(lst)}; fDes(*G, cx, a, 1); lst = -4; }
+    (void)fSize; (void)fVal; rfree(res); rraw(res, lst);
+    c->r[0] = res; c->r[4] += 4; return 1;
+}
 // ---- ejecutar eventos y scripts
 static std::vector<double> gPerfUs; static std::vector<int> gPerfN; static int gPerfFrames = 0;   // gYycPerf: tiempo de cada evento o script llamado desde el motor
 #ifndef __vita__
@@ -639,6 +691,7 @@ bool yycInit(Game& g, std::string& err) {
     if (const char* r = getenv("VS_SALTO")) gSalto = atoi(r);
     if (const char* r = getenv("VS_RECORTE")) gRecorte = atoi(r);
     if (const char* r = getenv("VS_PUNTOS")) gPuntos = atoi(r);
+    if (const char* r = getenv("VS_COLC")) gColC = atoi(r);
     if (const char* r = getenv("VS_DIRECTA")) gDirecta = atoi(r) != 0;
     if (getenv("YYC_PERF")) { gYycPerf = true; gYycLentoUs = atof(getenv("YYC_PERF")); }   // YYC_PERF=2 (o save/yycperfil con un 2): tambien cada funcion integrada (cuesta mucho en la Vita)
     gVtable = galloc(64); for (int k = 0; k < 8; k++) ST32(gVtable + 4 * k, 0x03ff8100u + 4 * k);
@@ -711,6 +764,7 @@ void yycReport() {
     { std::vector<std::pair<int, std::string>> v; for (auto& [k, n] : gCuenta) v.push_back({n, k}); std::sort(v.rbegin(), v.rend()); for (size_t k = 0; k < v.size() && k < 2000; k++) logf("[cuenta] %6d %s\n", v[k].first, v[k].second.c_str()); }
 #endif
     if (xl_rapidas == 2) logf("[atajos] %u llamadas comprobadas, %u por el atajo\n", xl_rap_n[0], xl_rap_n[1]);
+    if (gColC == 2) logf("[atajos] collision_c: %ld comprobadas, %ld distintas\n", gColCN, gColCMal);
     if (gSalto == 2) logf("[salto] %ld vueltas saltadas y comprobadas, %ld distintas\n", gSaltoN, gSaltoMal);
     if (gPuntos == 2) logf("[puntos] %ld consultas comprobadas, %ld distintas\n", gPuntosN, gPuntosMal);
     logf("[tablas] %s: %d creadas, %d en uso, maximo %d\n", gDirecta ? "directas" : "apagadas", gTabN, gTabUso, gTabMax);

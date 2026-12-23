@@ -6,6 +6,7 @@
 #include "xlrt_pe.h"
 #include <math.h>
 extern int xl_rapidas;
+int xl_colc(CPU *c);   /* yyc.cpp: script collision_c en C++ (1 = hecho) */
 void xl_colsalta(uint32_t vi, uint32_t va, uint32_t vx, uint32_t vy, uint32_t yo);   /* yyc.cpp: salta las vueltas vacias de TestCollision */
 #define A_(n) LD32(c->r[4] + 4u * (n))          /* argumento n (1..): en la entrada, esp apunta a la direccion de vuelta */
 #define KM 0xffffffu

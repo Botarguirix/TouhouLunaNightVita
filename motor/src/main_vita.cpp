@@ -6,7 +6,7 @@
 //
 // Controles (mando del juego): Cruz=face1 Circulo=face2 Cuadrado=face3 Triangulo=face4, L/R fisicos = L2/R2
 // (gatillos), panel trasero izquierda/derecha = L1/R1 (hombros), Select/Start, cruceta y stick izquierdo.
-extern "C" int xl_rapidas; namespace gfx { extern bool gCopiaHilo; } namespace vs { extern bool gPuente, gDirecta; extern int gPuntos, gSalto, gRecorte; }   // yyc.cpp: atajos de RValue
+extern "C" int xl_rapidas; namespace gfx { extern bool gCopiaHilo; } namespace vs { extern bool gPuente, gDirecta; extern int gPuntos, gSalto, gRecorte, gColC; }   // yyc.cpp: atajos de RValue
 #include <psp2/audioout.h>
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
@@ -416,6 +416,7 @@ int main(int, char**) {
     game.in.gpConnected = true;   // antes de crear la primera sala: el juego mira si hay mando solo al arrancar
     vs::gYycExe = gameDir + "/touhou_luna_nights.exe";   // solo se leen sus datos (.rdata y .data)
     if (vs::testFileExists(saveDir, "sinrapidas")) audio::gListaSonidos = false;   // antes de audioInit
+    if (vs::testFileExists(saveDir, "sincolc")) { vs::gColC = 0; logf("[prueba] collision_c (cuchillos) por el codigo original\n"); }
     if (vs::testFileExists(saveDir, "det")) { game.det = true; game.detSeed = 7; }   // pruebas: azar del juego fijo (como --det 7 en PC) para comparar medidas
     if (!game.init(dataDir, gameDir, saveDir, err)) { showError("Error al iniciar: " + err); bgio::flush(); sceKernelExitProcess(0); return 0; }
     if (!gRespaldoMsg.empty()) vs::logf("%s%c", gRespaldoMsg.c_str(), 10);
@@ -428,7 +429,7 @@ int main(int, char**) {
 
     bootMark("init ok"); vs::probarShaders(game);
     logf("[arranque] game.vsd: lectura %.0f ms, analisis %.0f ms\n", vs::gVsdReadMs, vs::gVsdParseMs);
-    if (vs::testFileExists(saveDir, "sinrapidas")) { xl_rapidas = 0; vs::gPuente = vs::gDirecta = false; vs::gPuntos = vs::gSalto = vs::gRecorte = 0; gfx::gCopiaHilo = false; gSaltaSiTarde = false; logf("[prueba] atajos de RValue, puente rapido y tablas apagados\n"); }
+    if (vs::testFileExists(saveDir, "sinrapidas")) { xl_rapidas = 0; vs::gPuente = vs::gDirecta = false; vs::gPuntos = vs::gSalto = vs::gRecorte = vs::gColC = 0; gfx::gCopiaHilo = false; gSaltaSiTarde = false; logf("[prueba] atajos de RValue, puente rapido y tablas apagados\n"); }
     if (vs::testFileExists(saveDir, "yycperfil")) {   // Momodora: perfilador de la logica traducida; un numero dentro = umbral de "evento lento" en us
         vs::gYycPerf = true;
         if (FILE* f = std::fopen(vs::testFilePath(saveDir, "yycperfil").c_str(), "r")) { double v = 0; if (std::fscanf(f, "%lf", &v) == 1 && v > 0) vs::gYycLentoUs = v; std::fclose(f); }   // Luna Nights: 2 = tambien cada funcion integrada
