@@ -327,7 +327,10 @@ static std::string nombreVar(int id) { if (id >= 100000) return id - 100000 < (i
 static void getVar(Instance* i, uint32_t gi, int id, int idx, uint32_t out) {   // out sin liberar
     if (id >= 10000) { uint32_t s = varRef(gi, (uint32_t)(id - 100000)); if (idx != SIN_IDX) s = arrGet(s, idx); rcopy(out, s, false); return; }
     int bv = id >= 0 && id < (int)gBv.size() ? gBv[id] : 0;
+    if (gDirecta && i && idx == SIN_IDX && (bv == BV_X || bv == BV_Y)) { rraw(out, bv == BV_X ? i->x : i->y); return; }   // x, y: las mas leidas (enemigos)
     if (bv) { Value v; if (!G->getBuiltin(bv, i, idx == SIN_IDX ? -1 : idx, v)) v = Value(0.0); fromValue(out, v); return; }
+    static int idCam = -2; if (idCam == -2) { idCam = -1; for (int k = 0; k < (int)gBName.size(); k++) if (gBName[k] == "view_camera") idCam = k; }
+    if (id == idCam) { rraw(out, idx == SIN_IDX ? 0 : idx); return; }   // sin comparar textos (~230 por fotograma)
     std::string n = nombreVar(id); double r = 0;
     if (n == "view_camera") r = idx == SIN_IDX ? 0 : idx;
     else if (n == "view_surface_id") r = -1;
@@ -379,7 +382,11 @@ static void setT(CPU* c, int off) {
     std::vector<Instance*> v; targets(t, v); for (Instance* i : v) setVar(i, guestOf(i), id, idx, in);
     ret32(c, 1);
 }
-IMPL(Ed1a3a0) { uint32_t g = ARG(0), out = ARG(3); rfresh(out); getVar(hostOf(g), g, (int)ARG(1), (int)ARG(2), out); ret32(c, 1); }
+IMPL(Ed1a3a0) { uint32_t g = ARG(0), out = ARG(3);
+#ifndef __vita__
+    if (gCuentaF >= 0 && G && G->frame == gCuentaF) { uint32_t sl = ARG(1) - 100000u, t = g ? LD32(g + 4) : 0; gCuenta[std::string("getVar lento: ") + (!g ? "sin objeto" : !t ? std::string("sin tabla ") + (hostOf(g) ? G->d.objects[hostOf(g)->obj].name : g == gGlobalBlk ? "global" : "?") : sl >= NCAS ? "integrada " + nombreVar((int)ARG(1)) : ARG(2) != 0x80000000u ? "con indice" : "tipo " + std::to_string(rkind(t + 16 * sl)))]++; }
+#endif
+    rfresh(out); getVar(hostOf(g), g, (int)ARG(1), (int)ARG(2), out); ret32(c, 1); }
 IMPL(Ed1af30) { uint32_t g = ARG(0); setVar(hostOf(g), g, (int)ARG(1), (int)ARG(2), ARG(3)); ret32(c, 1); }
 IMPL(Ed34fb0) { getT(c, 0); }
 IMPL(Ed1acc0) { setT(c, 0); }
