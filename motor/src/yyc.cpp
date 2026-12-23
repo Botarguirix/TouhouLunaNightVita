@@ -370,7 +370,10 @@ static void getT(CPU* c, int off) {
     if (gCuentaF >= 0 && G && G->frame == gCuentaF) gCuenta["getT objetivo " + std::to_string(t < 0 || t >= 100000 ? t : -9) + (idx == SIN_IDX ? "" : " con indice")]++;
 #endif
     if (t == -5) { getVar(nullptr, gGlobalBlk, id, idx, out); ret32(c, 1); return; }
-    if (gPuente) if (Instance* i = primero(t)) { getVar(i, guestOf(i), id, idx, out); ret32(c, 1); return; }
+    if (gPuente) if (Instance* i = primero(t)) {
+        uint32_t g = guestOf(i), tb = g ? LD32(g + 4) : 0, sl = (uint32_t)(id - 100000);   // tabla directa: copia sin pasar por getVar (como XI_Ed1a3a0)
+        if (tb && sl < NCAS && idx == SIN_IDX) { uint32_t q = tb + 16 * sl, k = rkind(q); if (k == K_REAL || k == K_UNDEF || k == K_INT32 || k == K_INT64 || k == K_BOOL) { ST64(out, LD64(q)); ST64(out + 8, LD64(q + 8)); ret32(c, 1); return; } }
+        getVar(i, g, id, idx, out); ret32(c, 1); return; }
     std::vector<Instance*> v; targets(t, v);
     if (v.empty()) { warn1("lectura de " + nombreVar(id) + " sin instancia (" + (t >= 0 && t < (int)G->d.objects.size() ? G->d.objects[t].name : std::to_string(t)) + ") en " + cadena()); rraw(out, 0); ret32(c, 0); return; }
     getVar(v[0], guestOf(v[0]), id, idx, out); ret32(c, 1);
