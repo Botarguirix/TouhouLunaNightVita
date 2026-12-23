@@ -805,7 +805,7 @@ uint64_t yycHashGlobales(uint64_t h) {
     return h;
 }
 void yycPerfFrame(int frame) {   // cada 300 fotogramas: los 10 que mas tiempo llevan, en ms por fotograma
-    if (!gYycPerf || gPerfUs.empty()) return; ++gPerfFrames; if (frame < 0 ? gPerfFrames < 30 : gPerfFrames < 300) return;   // frame < 0: cerrar ya (fin de un punto del recorrido)
+    if (!gYycPerf || gPerfUs.empty()) return; ++gPerfFrames; static const int cada = getenv("YYC_PERF_CADA") ? atoi(getenv("YYC_PERF_CADA")) : 300; if (frame < 0 ? gPerfFrames < 30 : gPerfFrames < cada) return;   // YYC_PERF_CADA=20 (PC): ventanas cortas para ver picos   // frame < 0: cerrar ya (fin de un punto del recorrido)
     std::vector<int> o; for (int k = 0; k < XL_N; k++) if (gPerfN[k]) o.push_back(k);
     std::sort(o.begin(), o.end(), [](int a, int b) { return gPerfUs[a] > gPerfUs[b]; });
     double tot = 0; for (int k : o) tot += gPerfUs[k];

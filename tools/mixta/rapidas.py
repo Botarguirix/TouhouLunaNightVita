@@ -17,6 +17,8 @@ for p in sorted(glob.glob('work/mixta/gen/xl_*.c')):
         if f'void F_{f}(CPU *c) {{' in s and n + '(c)' not in s: s = s.replace(f'void F_{f}(CPU *c) {{', f'void F_{f}(CPU *c) {{ if ({n}(c)) return;')
     # elemento de array para escribir: camino rapido en linea XI_Ed35c50 (xlrt_pe.h); xlat.py ya lo genera asi
     s = re.sub(r'esp -= 4; ST32\(esp, (0x[0-9a-f]+u)\); SAVE\(\); IMP_Ed35c50\(c\); LOADK\(\1\);', r'XI_Ed35c50(\1);', s)
+    # real a entero (las explosiones lo llaman ~900 veces por fotograma): XI_Ed37310 en linea
+    s = re.sub(r'esp -= 4; ST32\(esp, (0x[0-9a-f]+u)\); SAVE\(\); IMP_Ed37310\(c\); LOADK\(\1\);', r'XI_Ed37310(\1);', s)
     if s != o and 'xl_rapidas.h' not in s: s = re.sub(r'(#include "[^"]+"\r?\n)', r'\1#include "xl_rapidas.h"\n', s, count=1)
     if s != o: open(p, 'w', encoding='utf8', newline='').write(s); print('enganchado', p)
 assert hechas == set(F), set(F) - hechas

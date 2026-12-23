@@ -595,7 +595,7 @@ class Func:
                     nm = plt[t]
                     if nm in TRAP_IMPORTS:
                         outrec.append("  FAULT(6);")
-                    elif nm in ("Ef81ba3", "Ed46ca0", "Ed35fa0", "Ed34d50", "Ed35c50"):   # camino rapido en linea (xlrt_pe.h)
+                    elif nm in ("Ef81ba3", "Ed46ca0", "Ed35fa0", "Ed34d50", "Ed35c50", "Ed37310"):   # camino rapido en linea (xlrt_pe.h)
                         outrec.append(f"  XI_{nm}(0x{nxt:x}u);")
                     else:
                         outrec.append(f"  esp -= 4; ST32(esp, 0x{nxt:x}u); SAVE(); IMP_{nm}(c); LOADK(0x{nxt:x}u);")
