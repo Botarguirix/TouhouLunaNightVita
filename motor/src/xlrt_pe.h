@@ -172,6 +172,10 @@ static inline const char *xl_cstr(uint32_t p) { uint32_t b = LD32(p); return b &
 /* llamada general a funcion integrada (self, other, resultado, n, id, RValue**): array_length_1d aqui mismo si el resultado no guarda texto ni array */
 #define XI_Ed34d50(s) do { uint32_t id_ = LD32(esp + 16), r_ = LD32(esp + 8), rk_ = LD32(r_ + 12) & 0xffffffu;     if (id_ < xl_nlkind && xl_lkind[id_] == 1 && LD32(esp + 12) >= 1 && rk_ != 1 && rk_ != 2) { uint32_t v_ = LD32(LD32(esp + 20)), a_ = LD32(v_); double n_ = 0;         if ((LD32(v_ + 12) & 0xffffffu) == 2 && a_) n_ = LD32(a_ + 16) ? (double)LD32(LD32(a_ + 4)) : 0;         ST64(r_, DQ(n_)); ST32(r_ + 8, 0); ST32(r_ + 12, 0); eax = r_; } else XI_SLOW(Ed34d50, s); } while (0)
 #define XI_Ed35fa0(s) do { uint32_t a_ = LD32(esp);     if ((LD32(a_ + 12) & 0xffffffu) == 0) eax = QD(LD64(a_)) > 0.5; else XI_SLOW(Ed35fa0, s); } while (0)
+/* elemento de array para escribir (arrLval de yyc.cpp), solo el caso comun: array propio (o sin compartir), fila 0, casilla que ya existe.
+   El agua (water_ob, wall_water_ob) escribe ~730 por fotograma. Lo demas (crecer, copiar al escribir, indices raros) por el motor */
+extern int xl_rapidas;
+#define XI_Ed35c50(s) do { uint32_t v_ = LD32(esp), i_ = LD32(esp + 4), a_ = 0, f_ = 0;     if (xl_rapidas && (LD32(v_ + 12) & 0xffffffu) == 2 && (a_ = LD32(v_)) != 0 && i_ < 32000u && (LD32(a_ + 8) == v_ || LD32(a_) <= 1)         && LD32(a_ + 16) > 0 && (f_ = LD32(a_ + 4)) != 0 && i_ < LD32(f_)) { ST32(a_ + 8, v_); eax = LD32(f_ + 4) + 16u * i_; }     else XI_SLOW(Ed35c50, s); } while (0)
 #ifdef XL_NOCHECK   /* Vita: sin presupuesto contra bucles infinitos (lo vigila la version de PC) */
 #define BUDGET() do { } while (0)
 #else
