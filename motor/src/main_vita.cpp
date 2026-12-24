@@ -565,7 +565,7 @@ int main(int, char**) {
         if (b & SCE_CTRL_UP) cb |= 1; if (b & SCE_CTRL_DOWN) cb |= 2; if (b & SCE_CTRL_LEFT) cb |= 4; if (b & SCE_CTRL_RIGHT) cb |= 8;
         if (b & SCE_CTRL_CROSS) cb |= 16; if (b & SCE_CTRL_CIRCLE) cb |= 32; if (b & SCE_CTRL_SELECT) cb |= 64;
         if (b & SCE_CTRL_LTRIGGER) cb |= 128; if (b & SCE_CTRL_RTRIGGER) cb |= 256;
-        bool cheatPause = false;
+        const bool cheatPause = vs::cheatsInput(game, cb);   // SELECT: menu MODS (logros, idioma, letra...); SELECT + L + R: TRUCOS. Abierto, el juego se pausa
         uint64_t t0 = sceKernelGetProcessTimeWide();
         if (!cheatPause) {
             vs::keysApplyPad(game); vs::guionMando(game, saveDir);

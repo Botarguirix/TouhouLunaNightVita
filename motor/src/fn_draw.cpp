@@ -260,12 +260,16 @@ static bool altBuild() {
          (double)gAlt.px, (double)gAlt.ascent, (double)gAlt.lineH, gAlt.ok ? "" : " -> NO se usa (queda la fuente del juego)");
     return gAlt.ok;
 }
+// Luna Nights: las fuentes del juego son de numeros (o mayusculas sin acentos), asi que la capa del runner (avisos de logro,
+// menus MODS/TRUCOS) usa siempre la fuente del sistema, aunque el texto del juego siga con la suya (overlayText la activa)
+static bool gOverlayAlt = false;
 static bool altOn() {
-    if (gMods.font < 1) return false;
-    if (gMods.font != gAltBuiltStyle) {   // cambio de estilo en MODS: atlas nuevo
+    const int est = gMods.font >= 1 ? gMods.font : gOverlayAlt ? 1 : 0;
+    if (est < 1) return false;
+    if (est != gAltBuiltStyle) {   // cambio de estilo en MODS: atlas nuevo
         if (gAlt.tex != -1) gfx::freeDynamic(gAlt.tex);
         gAlt.tex = -1; gAlt.ok = false; gAlt.tried = false; gAlt.g.clear();
-        gAltStyle = gMods.font; gAltBuiltStyle = gMods.font;
+        gAltStyle = est; gAltBuiltStyle = est;
     }
     if (!gAlt.tried) altBuild();
     return gAlt.ok;
@@ -980,7 +984,8 @@ void Game::draw() {
 void (*gOverlayHook)(Game&) = nullptr;
 void (*gPreDrawHook)(Game&) = nullptr;
 void (*gViewDrawHook)(Game&) = nullptr;
-void overlayBegin(Game& g) { (void)g; gfx::setCamera(0, 0, gWinW, gWinH, 0, 0, gWinW, gWinH, 0); gfx::setBlend(0); }
+// capa del runner (avisos de logro, menus): sin superficie, sombreador ni mascara de color que haya dejado puestos el juego
+void overlayBegin(Game& g) { (void)g; while (gfx::surfaceTarget()) gfx::surfaceResetTarget(); gfx::shaderSet(-1); gfx::colorMask(true, true, true, true); gfx::setCamera(0, 0, gWinW, gWinH, 0, 0, gWinW, gWinH, 0); gfx::setBlend(0); }
 void overlaySize(int& w, int& h) { w = gWinW; h = gWinH; }
 void overlayRect(float x1, float y1, float x2, float y2, uint32_t bgr, float alpha) {
     float xy[8] = {x1, y1, x2, y1, x2, y2, x1, y2}; float uv[8] = {0, 0, 0, 0, 0, 0, 0, 0};
@@ -993,12 +998,19 @@ void overlayText(Game& g, double x, double y, const std::string& s, double scale
     // Momodora: su fuente es de ~12 px de alto (la de Valdis, ~40): los menus del runner (trucos, MODS, rendimiento) se disenaron
     // con la de Valdis y salian de 3-5 px, ilegibles. Se escala para que la altura de letra sea la prevista (45 px a escala 1).
     int fo = (gTextoFuente >= 0 && gTextoFuente < (int)gFonts.size()) ? gTextoFuente : 0;   // save/textofuente_XX: "indice multiplicador"
+    gOverlayAlt = true;
+    if (gTextoFuente < 0 && !altOn()) {   // sin fuente del sistema: la del juego que tiene letras (toho_font_sprite)
+        static int conLetras = -2;
+        if (conLetras == -2) { conLetras = -1; auto it = g.d.spriteByName.find("toho_font_sprite"); if (it != g.d.spriteByName.end()) for (size_t k = 0; k < gFonts.size(); k++) if (gFonts[k].spr == it->second) conLetras = (int)k; }
+        if (conLetras >= 0) fo = conLetras;
+    }
     if (gMomoDraw && gFonts[fo].lineH > 0 && gFonts[fo].lineH < 30) scale *= 45.0 / gFonts[fo].lineH;
     scale *= gTextoMult;
     int f = g.fontCur, ha = g.drawHalign, va = g.drawValign;
     g.fontCur = fo; g.drawHalign = 0; g.drawValign = 0;
     g.drawText(x, y, s, scale, scale, 0, bgr, bgr, bgr, bgr, alpha, -1, -1);
     g.fontCur = f; g.drawHalign = ha; g.drawValign = va;
+    gOverlayAlt = false;
 }
 
 } // namespace vs

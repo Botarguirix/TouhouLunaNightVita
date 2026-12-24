@@ -193,7 +193,8 @@ bool logrosOverlay(Game& g) {
         overlayRect(ix + 20, iy + 24, ix + 26, iy + 32, gold, a);
         overlayRect(ix + 14, iy + 32, ix + 32, iy + 37, gold, a);
     }
-    overlayText(g, x0 + 66, y0 + 8, gMomoDraw && !momoEs() ? "Achievement unlocked!" : "¡Logro desbloqueado!", 0.4, 0x00CCFF, a);
+    bool deMomo = false; for (auto& l : kMomo) if (t.id == l.id) deMomo = true;   // Luna: la tabla esta en espanol, el titulo tambien
+    overlayText(g, x0 + 66, y0 + 8, gMomoDraw && deMomo && !momoEs() ? "Achievement unlocked!" : "¡Logro desbloqueado!", 0.4, 0x00CCFF, a);
     overlayText(g, x0 + 66, y0 + 30, name, 0.45, 0xFFFFFF, a);
     return true;
 }

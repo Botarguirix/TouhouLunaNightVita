@@ -956,7 +956,7 @@ std::string modLabel(int k) {
             const char* t[3] = {"Apagado / Off", "Solo arriba / Top only", "Entero / Full"};
             return std::string("Panel trasero / Rear touch: < ") + t[gMods.touch] + " >";
         }
-        case M_LOGROS: return "Logros: " + std::to_string(logrosHechos()) + " de " + std::to_string(logrosTotal()) + "  (pausa > Opciones > Logros)";
+        case M_LOGROS: return "Logros: " + std::to_string(logrosHechos()) + " de " + std::to_string(logrosTotal()) + "  (X: ver la lista)";
         case M_HUD: return std::string("HUD: < ") + std::to_string(gMods.hud) + " % >" + (gMods.hud == 100 ? " (original)" : "");
         default: return "Cerrar / Close";
     }
@@ -970,7 +970,7 @@ void modActivate(Game& g, int k, int dir) {
         case M_ICONS: gMods.icons ^= 1; break;
         case M_TOUCH: gMods.touch = (gMods.touch + d + 3) % 3; break;
         case M_HUD: { int i = 0; while (i < 4 && kHudSteps[i] != gMods.hud) i++; i = (i + d + 5) % 5; gMods.hud = kHudSteps[i]; gHudPercent = gMods.hud; break; }
-        case M_LOGROS: return;   // la lista esta en el juego: pausa > Mapa/Opc. > Logros (logros.cpp)
+        case M_LOGROS: if (dir == 0) { gLogroList = true; gLogroTop = 0; } return;   // Luna: la lista se ve aqui (el juego no tiene pantalla de logros)
         case M_CLOSE: if (dir == 0) { gMenuOpen = false; gBlockInput = true; } return;
     }
     (void)g; modsSave();
@@ -1109,7 +1109,7 @@ void drawOverlay(Game& g) {
             if (k == sel) overlayRect(x0 + 10, y - 4, x1 - 10, y + 28, 0x604020, 0.95f);
             overlayText(g, x0 + 24, y, mods ? modLabel(k) : label(g, k), 0.45, k == sel ? 0x00E0FF : 0xFFFFFF, 1);
         }
-        overlayText(g, x0 + 20, y1 - 32, mods ? "\x11 / Izq / Der cambiar - \x12 o SELECT cerrar   (SELECT + L + R: trucos)"
+        overlayText(g, x0 + 20, y1 - 32, mods ? "\x11 / Izq / Der cambiar - \x12 o SELECT cerrar   (SELECT + R: MODS, SELECT + L + R: trucos)"
                                               : "\x11 elegir - Izq/Der cambiar (L/R de 10 en 10) - \x12 o SELECT cerrar", 0.35, 0xB0B0B0, 1);
     }
     if (gMsgFrames > 0) {
@@ -1213,6 +1213,14 @@ bool cheatsInput(Game& g, uint32_t b) {
         if (gBlockInput) { if (b == 0) gBlockInput = false; else { clearPad(); return false; } }
         if ((b & 64) && (b & 128) && (b & 256) && (pr & (64 | 128 | 256))) {
             gMenu = 1; gMenuOpen = true; gRepeat = 0; if (!itemVisible(gSel)) gSel = stepSel(gSel, 1); clearPad(); return true;
+        }
+        // Luna Nights: SELECT es del juego, asi que MODS (logros, idioma, letra...) se abre con SELECT + R, al soltar SELECT,
+        // si no se toco L (SELECT + L + R sigue siendo TRUCOS). Antes MODS no tenia atajo en este modo
+        if (pr & 64) { gSelectHeld = true; gSelectUsed = false; gSelectLR = false; }
+        if (gSelectHeld) {
+            if (b & 128) gSelectUsed = true;
+            if ((b & 64) && (b & 256)) gSelectLR = true;
+            if (!(b & 64)) { gSelectHeld = false; if (gSelectLR && !gSelectUsed) { gMenu = 2; gMenuOpen = true; gRepeat = 0; clearPad(); return true; } }
         }
         if ((pr & 1024) && momoMandosOn() && g.frame - gFichaFrame <= 2) { mandoAbrir(); clearPad(); return true; }
         if (b & 64) g.in.gpBtn[6] = g.in.gpBtn[7] = false;   // con SELECT, L y R son para TRUCOS: ni arco ni esquivar
