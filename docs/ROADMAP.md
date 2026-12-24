@@ -1,6 +1,6 @@
 # Touhou Luna Nights PS Vita · ROADMAP
 
-Actualizado: 22-12-2026. Última build y últimas medidas en la Vita: 21-12-2026.
+Actualizado: 24-12-2026. Última build en la .75: 24-12 (release v0.4.0). Últimas medidas del recorrido de 156 puntos y de los jefes: 21-12, **anteriores a los atajos del 23-12**.
 Cómo funciona: [PUENTE_YYC.md](../PUENTE_YYC.md) · Viabilidad: [VIABILIDAD_LUNA_NIGHTS.md](../VIABILIDAD_LUNA_NIGHTS.md) · Reglas y lecciones comunes: `D:\Proyectos\_VitaComun` (01 arranque, 05 rendimiento, 09 errores, 12 Momodora).
 
 **Leyenda:** ✅ visto en la Vita · 🟡 hecho sin verificar en la Vita · 🔶 en curso · ⬜ sin empezar · ⏸️ aparcado · ⚠️ estimación o hipótesis.
@@ -13,6 +13,19 @@ Todas las medidas son a 444 MHz de CPU y 222 MHz de GPU.
 - 🟡 **Con Sakuya atacando en su sitio (instalaciones 47-49; el recorrido no la deja caminar, ver 1.21): 131 de 156 puntos limpios a 60.** 25 pierden fotogramas de dibujo y 6 bajan de 60 pasos/s: la biblioteca de stage02 (x 4880) a 52-59, stage04 1040,671 y stage05 4880,1727 a 59. 0 avisos, 0 cierres. Con Sakuya quieta eran 156 de 156 (instalaciones 38-44).
 - ✅ **stage06 llega a 60** en sus 17 puntos con el fondo recortado (1.18).
 - 🟡 En PC se recorren los 156 puntos sin caídas ni carteles que paren el juego.
+
+### Hitos (24-12)
+
+| Fase | Estado | Falta para cerrarla |
+|---|---|---|
+| 0 · Viabilidad | ✅ | – |
+| 1 · Primer escenario en la Vita | 🔶 | Vencer al primer jefe en partida real, parada del tiempo en la consola, oír la música |
+| 2 · Todo el juego en PC | 🔶 | Eventos raros y funciones que falten |
+| 3 · Todo el juego en la Vita | ⬜ | Repetir recorrido y jefes con los atajos nuevos |
+| 4 · Partida completa y estabilidad | ⬜ | Partida entera y 60 minutos seguidos |
+| 5 · Publicación | 🟡 | Decidir atajos y trucos; hacer público el repositorio |
+
+Abierto: lentitud en algunas batallas (vista por el usuario; no reproducida con 4 enemigos explotando: 60 fps). Sin probar: venta de gemas a Nitori, «Modo dios» e «Ir a sala» desde TRUCOS.
 
 ## Qué falta
 
@@ -112,12 +125,16 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 
 - Partida completa del usuario; cada aviso recibe número y se cierra con evidencia.
 - 60 minutos con botones al azar y memoria estable.
-- Icono y LiveArea propios; las herramientas de prueba quedan como menú de trucos.
+- ✅ Icono y LiveArea propios (arte personal, fuera de git).
+- ✅ Menús: MODS (SELECT + L + R) con explosiones, fuente, panel trasero, logros y TRUCOS; logros en la pausa con triángulo.
 
 ### Fase 5 · Publicación ⬜
 
 - Repositorio con motor y herramientas; cada usuario genera su versión desde su copia legal. Nada del juego ni código traducido (`guias/ESTRUCTURA_REPOS.md`).
-- Convertidor en PC, `docs/TESTING.md`, `docs/DATA.md` y README completo.
+- ✅ Convertidor (`CONVERTIR.bat`) y `docs/COMPILAR.md`. En una copia limpia: `eboot.bin` y datos idénticos byte a byte; ese VPK instalado y arrancado en la .75 (24-12). Sin probar en un PC sin herramientas.
+- ✅ Releases solo de código (v0.4.0); el repositorio sigue privado.
+- ⬜ `docs/TESTING.md` y `docs/DATA.md`.
+- ⬜ Antes de hacerlo público: atajos que reescriben código del juego, trucos e icono del VPK convertido.
 
 ## Decisiones pendientes
 
@@ -136,10 +153,11 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 
 ## Próximos pasos
 
-1. Lógica de stage02 con Sakuya activa (biblioteca x 4880: 11 ms y 52 pasos/s) y de los jefes de stage02 a stage04.
-2. Botones físicos en la Vita (cruz: cámara lenta; cuadrado: parar el tiempo), jugando el usuario. Terminar 1.21 (puntos tras teletransporte) y repetir las medidas con Sakuya andando.
-3. El parón suelto de 470 ms (1.17). El coste directo del humo sigue sin medir.
-4. Fotogramas sin dibujar en stage00 (12-35 %) y stage05 4880,1727 (50 %).
+1. Usuario: jugar de partida nueva al primer jefe y decir sala o enemigo donde vaya lento.
+2. Repetir en la Vita el recorrido y los jefes (Marisa, Patchouli, Remilia y Nitori iban a 57-58 el 21-12).
+3. Probar la venta de gemas, «Modo dios» e «Ir a sala».
+4. Probar el convertidor en un PC sin las herramientas instaladas.
+5. El parón suelto de 470 ms (1.17).
 
 ## Reglas del proyecto
 
@@ -196,3 +214,5 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 23-12 | Reloj: las fuentes de sprite ignoraban el origen del sprite (`time_number_sprite` 6,9); el "100" y el contador de cuchillos ya caen donde en Steam (PC; `VS_SINORIGENFUENTE=1` lo apaga). Sin ver en la Vita. |
 | 23-12 | Logros: tabla real de 22 (nombres del esquema de Steam, en español), aviso visible y fuente del sistema. MODS en la Vita con SELECT + R (SELECT es del juego), TRUCOS con SELECT + L + R; lista de logros desde MODS. Probado en PC con capturas; sin ver en la Vita. |
 | 23-12 | Fundidos a negro de título y carga: cubren toda la pantalla (PC). Pendiente: caída al morir cierto enemigo (lógica 25-36 ms, `bomb` por fotograma, partida real); hace falta `save/yycperfil` en la consola. |
+| 23-12 | Verificado en la .75: MODS con SELECT + L + R, logros en la pausa con imágenes de Steam (44 iconos), marco y fuente Jersey 15 (15 fuentes OFL elegibles). Explosiones con 4 enemigos: 60 fps normales y apagadas. Release v0.3.0 | ✅ Vita |
+| 24-12 | Convertidor de doble clic y release v0.4.0; VPK convertido instalado y arrancado en la .75; reinstalado después el de icono propio | ✅ Vita |
