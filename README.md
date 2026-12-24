@@ -6,7 +6,14 @@ Port personal en desarrollo. Usa los archivos de tu propia copia legal de Steam 
 - [Compilar desde cero y preparar los datos](docs/COMPILAR.md)
 - [Viabilidad y medidas](VIABILIDAD_LUNA_NIGHTS.md)
 - [Cómo funciona el puente](PUENTE_YYC.md)
-- Reglas comunes de los ports: `D:\Proyectos\_VitaComun`
+
+## Forma rápida (Windows)
+
+1. Instala [MSYS2](https://www.msys2.org) y [VitaSDK](https://vitasdk.org), y ten tu copia de Steam (build 6049421).
+2. Haz doble clic en `CONVERTIR.bat`. Tarda una hora o más.
+3. Sigue `work/para_la_vita/LEEME.txt`.
+
+El VPK y los datos que salen son solo para uso personal: no los compartas.
 
 ## Estado (21-12-2026, medido en la Vita PCH-1101)
 

@@ -8,7 +8,7 @@ Necesitas tu copia de Steam de Touhou Luna Nights (app 851100, build 6049421), M
 ```bash
 mkdir -p work/mixta
 python tools/petable.py "$G/touhou_luna_nights.exe" work/mixta/gmltabla.json
-objdump -d -M intel --no-show-raw-insn -j .text "$G/touhou_luna_nights.exe" > work/mixta/gml.txt
+objdump -d -M intel --no-show-raw-insn -j .text --stop-address=0xd11280 "$G/touhou_luna_nights.exe" > work/mixta/gml.txt
 python tools/mixta/xlpe.py "$G/touhou_luna_nights.exe" work/mixta/gmltabla.json work/mixta/gml.txt motor/src/yyc.cpp work/mixta/gen
 python tools/mixta/rapidas.py
 ```
