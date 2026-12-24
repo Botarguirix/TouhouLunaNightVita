@@ -199,6 +199,18 @@ bool logrosOverlay(Game& g) {
     return true;
 }
 
+// MODS -> Logros: seis por pantalla, con el icono de Steam (vsdata/logros, en color o gris), nombre y como se consigue
+void logrosLista(Game& g, float x0, float y0, int top) {
+    load();
+    for (int k = 0; k < 6 && top + k < kNumLogros; k++) {
+        const LogroDef& l = kLogros[top + k];
+        const bool have = gHave.count(l.id) && gHave[l.id];
+        const float y = y0 + 50 + k * 52;
+        if (!logroIconDraw(g, l.id, have, x0 + 20, y, 48, 1)) overlayRect(x0 + 20, y, x0 + 68, y + 48, have ? 0x40E080 : 0x505050, 1);
+        overlayText(g, x0 + 80, y + 2, l.nombre, 0.38, have ? 0x40E080 : 0xE0E0E0, 1);
+        overlayText(g, x0 + 80, y + 25, l.desc, 0.29, have ? 0xC0C0C0 : 0x909090, 1);
+    }
+}
 int logrosTotal() { return kNumLogros; }
 // TRUCOS -> Reiniciar logros: borra los logros y los contadores (save/logros.ini queda vacio)
 int logrosHechos() { load(); int n = 0; for (auto& l : kLogros) if (gHave.count(l.id) && gHave[l.id]) n++; return n; }

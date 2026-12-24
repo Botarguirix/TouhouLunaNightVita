@@ -360,6 +360,8 @@ bool bossRushModeInput(Game& g, uint32_t b, bool menuOpen);
 void bossRushModeStep(Game& g);
 bool bossRushModeOverlay(Game& g);
 namespace { extern std::vector<int> gWarpRooms; }   // menu Ir a sala (mas abajo)
+void efectosFiltrar(Game& g);
+void logrosLista(Game& g, float x0, float y0, int top);
 void debugTourInit(Game& g, const std::string& saveDir) {
     gSaveDir = saveDir;
     gGod = testExists(saveDir, "godmode");
@@ -528,6 +530,7 @@ static void momoMandos(Game& g) {
     logf("[mandos] tipo %d, saltar esquivar golpear arco usar cambiar mapa menu -:%s (antes:%s)%c", tipo, ahora.c_str(), antes.c_str(), 10);
 }
 void debugTourBeforeStep(Game& g) {
+    efectosFiltrar(g);
     momoMandos(g);
     bossRushStep(g);
     keysStep(g);
@@ -833,15 +836,26 @@ std::string gMsg; int gMsgFrames = 0;
 enum { C_GOD, C_MANA, C_LEVEL, C_POINTS, C_UNLOCK, C_WARP, C_PERF, C_FOG, C_ORBES, C_HOJAS, C_FONT, C_TSIZE, C_LOGROS, C_CLOSE, C_COUNT };
 int gLogroResetArm = 0;   // C_LOGROS: el primer X pide confirmacion, el segundo borra
 // Momodora: solo las opciones que tienen sentido en este juego
-bool itemVisible(int k) { return !gMomoDraw || k == C_GOD || k == C_WARP || k == C_PERF || k == C_FOG || k == C_ORBES || k == C_HOJAS || k == C_FONT || k == C_TSIZE || k == C_CLOSE; }
+bool itemVisible(int k) { return !gMomoDraw || k == C_GOD || k == C_WARP || k == C_PERF || k == C_CLOSE; }
 int stepSel(int sel, int d) { for (int i = 0; i < C_COUNT; i++) { sel = (sel + d + C_COUNT) % C_COUNT; if (itemVisible(sel)) return sel; } return sel; }
-enum { M_LANG, M_FONT, M_TSIZE, M_ICONS, M_TOUCH, M_HUD, M_LOGROS, M_CLOSE, M_COUNT };
+enum { M_EXPL, M_TOUCH, M_LOGROS, M_CLOSE, M_COUNT };   // Luna Nights: solo lo que sirve en este juego (idioma, letra, iconos y HUD eran de otros)
 bool gLogroList = false; int gLogroTop = 0;   // lista de logros (MODS -> Logros)
 const char* kFontNames[] = {"Original", "Sistema negrita", "Sistema normal", "Sistema estrecha", "Sistema con remates"};
 const int kTsizeSteps[] = {100, 90, 80, 70};
 
 const int kHudSteps[] = {100, 85, 70, 60, 50};
 
+}  // namespace (efectosFiltrar se usa fuera)
+// MODS -> Explosiones: quita los efectos (solo dibujo y su propia logica; no golpean). Se llama antes del paso y antes del
+// dibujo, para que los creados en este paso tampoco se vean
+void efectosFiltrar(Game& g) {
+    if (!gMods.expl) return;
+    static int objs[3] = {-2, -2, -2};
+    if (objs[0] == -2) { objs[0] = objByName(g, "bomb"); objs[1] = objByName(g, "thunder_effect"); objs[2] = objByName(g, "impact_effect"); }
+    for (int o : objs) if (o >= 0) for (Instance* in : g.instancesOf(o)) if (in->alive && (gMods.expl == 2 || in->id % 3 != 0)) g.destroyInstance(in, false);
+}
+
+namespace {
 void modsLoad() {
     gHudPercent = gMods.hud;   // sin mods.ini: el valor por defecto
     FILE* f = std::fopen((gSaveDir + "/mods.ini").c_str(), "r");
@@ -849,12 +863,8 @@ void modsLoad() {
     char k[64]; int v;
     while (std::fscanf(f, " %63[^=]=%d", k, &v) == 2) {
         std::string s = k;
-        if (s == "lang") gMods.lang = std::max(0, std::min(1, v));
-        else if (s == "font") gMods.font = std::max(0, std::min(4, v));
-        else if (s == "tsize") gMods.tsize = std::max(70, std::min(100, v));
-        else if (s == "icons") gMods.icons = std::max(0, std::min(1, v));
+        if (s == "explosiones") gMods.expl = std::max(0, std::min(2, v));
         else if (s == "touch") gMods.touch = std::max(0, std::min(2, v));
-        else if (s == "hud") gMods.hud = std::max(50, std::min(100, v));
         else if (s == "barreras") gMods.fog = std::max(0, std::min(4, v));
         else if (s == "orbes") gMods.orbes = std::max(0, std::min(1, v));
         else if (s == "hojas") gMods.hojas = std::max(0, std::min(2, v));
@@ -868,7 +878,7 @@ void modsLoad() {
 }
 void modsSave() {
     if (FILE* f = std::fopen((gSaveDir + "/mods.ini").c_str(), "w")) {
-        std::fprintf(f, "lang=%d\nfont=%d\ntsize=%d\nicons=%d\ntouch=%d\nhud=%d\nbarreras=%d\norbes=%d\nhojas=%d\n", gMods.lang, gMods.font, gMods.tsize, gMods.icons, gMods.touch, gMods.hud, gMods.fog, gMods.orbes, gMods.hojas);
+        std::fprintf(f, "explosiones=%d\nlang=%d\nfont=%d\ntsize=%d\nicons=%d\ntouch=%d\nhud=%d\nbarreras=%d\norbes=%d\nhojas=%d\n", gMods.expl, gMods.lang, gMods.font, gMods.tsize, gMods.icons, gMods.touch, gMods.hud, gMods.fog, gMods.orbes, gMods.hojas);
         for (int t = 0; t < 2; t++) { int v = 1; for (int b : gMods.mando[t]) v = v * 10 + b; std::fprintf(f, "mando%d=%d\n", t + 1, v); }
         std::fclose(f);
     }
@@ -948,28 +958,20 @@ void joyIconsApply(Game& g) {
 // MODS: etiquetas bilingues (el menu tiene que entenderse antes de elegir el idioma)
 std::string modLabel(int k) {
     switch (k) {
-        case M_LANG: return std::string("Idioma / Language: < ") + (gMods.lang ? "Español" : "English") + " >";
-        case M_FONT: return std::string("Fuente / Font: < ") + kFontNames[gMods.font] + " >";
-        case M_TSIZE: return std::string("Tamaño del texto / Text size: < ") + std::to_string(gMods.tsize) + " % >";
-        case M_ICONS: return std::string("Botones / Buttons: < ") + (gMods.icons ? "PS Vita" : "Original (Xbox)") + " >";
+        case M_EXPL: { const char* t[3] = {"Normales", "Reducidas", "Apagadas"}; return std::string("Explosiones: < ") + t[gMods.expl] + " >"; }
         case M_TOUCH: {
             const char* t[3] = {"Apagado / Off", "Solo arriba / Top only", "Entero / Full"};
             return std::string("Panel trasero / Rear touch: < ") + t[gMods.touch] + " >";
         }
         case M_LOGROS: return "Logros: " + std::to_string(logrosHechos()) + " de " + std::to_string(logrosTotal()) + "  (X: ver la lista)";
-        case M_HUD: return std::string("HUD: < ") + std::to_string(gMods.hud) + " % >" + (gMods.hud == 100 ? " (original)" : "");
         default: return "Cerrar / Close";
     }
 }
 void modActivate(Game& g, int k, int dir) {
     int d = dir == 0 ? 1 : dir;
     switch (k) {
-        case M_LANG: gMods.lang ^= 1; say(gMods.lang ? "Español: se aplica al volver al menú principal (Salir) o al abrir el juego" : "English: applies when you return to the main menu (Quit) or restart"); break;
-        case M_FONT: gMods.font = (gMods.font + d + 5) % 5; break;
-        case M_TSIZE: { int i = 0; while (i < 3 && kTsizeSteps[i] != gMods.tsize) i++; i = (i + d + 4) % 4; gMods.tsize = kTsizeSteps[i]; break; }
-        case M_ICONS: gMods.icons ^= 1; break;
+        case M_EXPL: gMods.expl = (gMods.expl + d + 3) % 3; break;
         case M_TOUCH: gMods.touch = (gMods.touch + d + 3) % 3; break;
-        case M_HUD: { int i = 0; while (i < 4 && kHudSteps[i] != gMods.hud) i++; i = (i + d + 5) % 5; gMods.hud = kHudSteps[i]; gHudPercent = gMods.hud; break; }
         case M_LOGROS: if (dir == 0) { gLogroList = true; gLogroTop = 0; } return;   // Luna: la lista se ve aqui (el juego no tiene pantalla de logros)
         case M_CLOSE: if (dir == 0) { gMenuOpen = false; gBlockInput = true; } return;
     }
@@ -1093,11 +1095,7 @@ void drawOverlay(Game& g) {
         bool mods = gMenu == 2;
         if (mods && gLogroList) {
             overlayText(g, x0 + 20, y0 + 12, "LOGROS: " + std::to_string(logrosHechos()) + " de " + std::to_string(logrosTotal()), 0.6, 0x00CCFF, 1);
-            for (int k = 0; k < 14; k++) {
-                int i = gLogroTop + k; std::string nm; if (i >= logrosTotal()) break;
-                bool have = logroInfo(i, nm);
-                overlayText(g, x0 + 24, y0 + 52 + k * 22, std::string(have ? "[X] " : "[  ] ") + nm, 0.38, have ? 0x40E080 : 0x909090, 1);
-            }
+            logrosLista(g, x0, y0, gLogroTop);
             overlayText(g, x0 + 20, y1 - 32, "Arriba/Abajo mover - X u O volver", 0.35, 0xB0B0B0, 1);
             return;
         }
@@ -1161,7 +1159,7 @@ void cheatsInit(Game& g) {
     gOverlayHook = drawOverlay;
     gLogroToast = say;   // aviso de logro desbloqueado
     joyIconsInit(g);
-    gPreDrawHook = joyIconsApply;
+    gPreDrawHook = [](Game& jg) { efectosFiltrar(jg); joyIconsApply(jg); };
     bossRushModeInit(g);
 }
 
@@ -1253,7 +1251,7 @@ bool cheatsInput(Game& g, uint32_t b) {
     if (gMenu == 2 && gLogroList) {   // lista de logros: arriba/abajo, X u O vuelve a MODS
         int n = logrosTotal();
         if (act & 1) gLogroTop = std::max(0, gLogroTop - 1);
-        if (act & 2) gLogroTop = std::min(std::max(0, n - 14), gLogroTop + 1);
+        if (act & 2) gLogroTop = std::min(std::max(0, n - 6), gLogroTop + 1);
         if (pr & (16 | 32)) gLogroList = false;
         if (pr & 64) { gLogroList = false; gMenuOpen = false; gBlockInput = true; }
         return true;

@@ -17,6 +17,7 @@ bool cheatsInput(Game& g, uint32_t buttons);
 
 // Opciones del menu de MODS (save/mods.ini): no son trampas, son ajustes del port.
 struct ModsCfg {
+    int expl = 0;    // Luna Nights: explosiones 0 normales, 1 reducidas (1 de cada 3), 2 apagadas (mods.ini explosiones=)
     int lang = 0;    // 0 ingles (original), 1 espanol
     int font = 0;    // 0 original; fuente del sistema de la Vita: 1 negrita, 2 normal, 3 estrecha, 4 con remates (9.9)
     int tsize = 100; // tamano del texto en % (9.9): 100, 90, 80, 70
