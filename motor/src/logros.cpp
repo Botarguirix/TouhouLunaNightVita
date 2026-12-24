@@ -200,6 +200,33 @@ bool logrosOverlay(Game& g) {
 }
 
 // MODS -> Logros: seis por pantalla, con el icono de Steam (vsdata/logros, en color o gris), nombre y como se consigue
+// Fondo de los menus del runner con los graficos del juego: la ventana de objetos (marco plateado) estirada en nueve
+// trozos y un pinon en cada esquina, como la pausa. Sin esos sprites, rectangulo oscuro.
+void marcoJuego(Game& g, float x0, float y0, float x1, float y1) {
+    static int win = -2, gear = -2;
+    if (win == -2) {
+        win = gear = -1;
+        for (size_t k = 0; k < g.d.sprites.size() && k < g.sprites.size(); k++) {
+            if (g.d.sprites[k].name == "item_window_sprite") win = (int)k;
+            if (g.d.sprites[k].name == "pinion_gear_big") gear = (int)k;
+        }
+    }
+    if (win < 0 || g.sprites[win].frames.empty()) { overlayRect(x0, y0, x1, y1, 0x201010, 0.95f); return; }
+    const SFrame& f = g.sprites[win].frames[0];
+    const float e = 3, bx = 8, by = 10;   // escala y borde en pixeles del sprite
+    const float u[4] = {(float)f.sx, f.sx + bx, f.sx + f.sw - bx, (float)(f.sx + f.sw)};
+    const float v[4] = {(float)f.sy, f.sy + by, f.sy + f.sh - by, (float)(f.sy + f.sh)};
+    const float X[4] = {x0, x0 + bx * e, x1 - bx * e, x1}, Y[4] = {y0, y0 + by * e, y1 - by * e, y1};
+    const uint32_t cc[4] = {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF};
+    for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) {
+        const float xy[8] = {X[i], Y[j], X[i + 1], Y[j], X[i + 1], Y[j + 1], X[i], Y[j + 1]};
+        const float uv[8] = {u[i], v[j], u[i + 1], v[j], u[i + 1], v[j + 1], u[i], v[j + 1]};
+        gfx::quad(f.tex, xy, uv, cc, 0.97f);
+    }
+    if (gear >= 0)
+        for (int k = 0; k < 4; k++) g.drawSpriteFrame(gear, 0, k & 1 ? x1 - 6 : x0 + 6, k & 2 ? y1 - 6 : y0 + 6, 1.5, 1.5, 0, 0xFFFFFF, 1);
+}
+
 void logrosLista(Game& g, float x0, float y0, int top) {
     load();
     for (int k = 0; k < 6 && top + k < kNumLogros; k++) {

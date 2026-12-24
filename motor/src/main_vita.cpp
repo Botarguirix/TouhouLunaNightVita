@@ -360,6 +360,23 @@ extern "C" SceGxmProgram* __wrap_shark_compile_shader_extended(const char* src, 
 }
 // Saltar un dibujo solo si el juego va de verdad atrasado (save/sinrapidas: como antes, siempre que la CPU pasa de 15,5 ms)
 static bool gSaltaSiTarde = true;
+static void guardarCaptura(const std::string& path, int w, int h) {
+    std::vector<uint8_t> px((size_t)w * h * 4);
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    const int stride = (w * 3 + 3) & ~3;
+    FILE* f = std::fopen(path.c_str(), "wb"); if (!f) return;
+    uint8_t hd[54] = {'B', 'M'};
+    auto put = [&](int o, uint32_t v) { hd[o] = v; hd[o + 1] = v >> 8; hd[o + 2] = v >> 16; hd[o + 3] = v >> 24; };
+    put(2, 54 + stride * h); put(10, 54); put(14, 40); put(18, w); put(22, h); hd[26] = 1; hd[28] = 24; put(34, stride * h);
+    std::fwrite(hd, 1, 54, f);
+    std::vector<uint8_t> row(stride, 0);
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) { const uint8_t* p = &px[((size_t)y * w + x) * 4]; row[x * 3] = p[2]; row[x * 3 + 1] = p[1]; row[x * 3 + 2] = p[0]; }
+        std::fwrite(row.data(), 1, stride, f);
+    }
+    std::fclose(f);
+}
+
 int main(int, char**) {
     sceIoMkdir("ux0:data/lunanights", 0777); sceIoMkdir("ux0:data/lunanights/save", 0777);
     // La Vita arranca con FPSCR = FZ + DN: la logica traducida necesita IEEE completo (denormales y NaN como en x86)
@@ -508,6 +525,23 @@ int main(int, char**) {
     { SceUID vt = sceKernelCreateThread("vs_vigia", vigiaThread, 0x10000100, 0x4000, 0, SCE_KERNEL_CPU_MASK_USER_2, nullptr); if (vt >= 0) sceKernelStartThread(vt, 0, nullptr); }
     uint64_t prevFrameT = sceKernelGetProcessTimeWide();
 
+    // Prueba sin agente de entrada ni capturas: save/botones_XX.txt. "ITER MASCARA DUR" = botones (bits de SceCtrl, en hex)
+    // pulsados DUR vueltas del bucle desde la vuelta ITER (tambien con un menu abierto); "cap ITER" = guarda la pantalla en
+    // save/cap_ITER.bmp
+    struct Boton { int at, dur; unsigned mask; }; std::vector<Boton> botones; std::vector<int> capturas; int vuelta = 0, capPend = -1;
+    {
+        std::string bp = vs::testFilePath(saveDir, "botones.txt");
+        if (!bp.empty()) if (FILE* bf = std::fopen(bp.c_str(), "r")) {
+            char line[128];
+            while (std::fgets(line, sizeof line, bf)) {
+                Boton k; int c;
+                if (std::sscanf(line, "cap %d", &c) == 1) capturas.push_back(c);
+                else if (std::sscanf(line, "%d %x %d", &k.at, &k.mask, &k.dur) == 3) botones.push_back(k);
+            }
+            std::fclose(bf);
+            vs::logf("[botones] %d pulsaciones y %d capturas programadas\n", (int)botones.size(), (int)capturas.size());
+        }
+    }
     game.in.gpConnected = true;
     uint64_t fpsT = sceKernelGetProcessTimeWide(); int fpsFrames = 0;
     while (!game.endRequested) {
@@ -541,6 +575,9 @@ int main(int, char**) {
             if (padlog < 0) padlog = vs::testFileExists(saveDir, "padlog") ? 1 : 0;
             if (padlog && b != lastRaw) { lastRaw = b; vs::logf("[mando] botones 0x%08X (normal 0x%08X)\n", (unsigned)b, (unsigned)pad.buttons); }
         }
+        ++vuelta;
+        for (auto& k : botones) if (vuelta >= k.at && vuelta < k.at + k.dur) b |= k.mask;
+        for (int c : capturas) if (c == vuelta) capPend = c;
         bool* g = game.in.gpBtn;
         g[0] = b & SCE_CTRL_CROSS; g[1] = b & SCE_CTRL_CIRCLE; g[2] = b & SCE_CTRL_SQUARE; g[3] = b & SCE_CTRL_TRIANGLE;
         g[4] = false; g[5] = false; g[6] = b & SCE_CTRL_LTRIGGER; g[7] = b & SCE_CTRL_RTRIGGER;
@@ -613,7 +650,10 @@ int main(int, char**) {
             if (discard) gDiscardFrames++;
             uint64_t tn = sceKernelGetProcessTimeWide();
             if (tn < due) sceKernelDelayThread((SceUInt)(due - tn));
-        } else vglSwapBuffers(GL_FALSE);
+        } else {
+            if (capPend >= 0) { guardarCaptura(saveDir + "/cap_" + std::to_string(capPend) + ".bmp", gWinW, gWinH); vs::logf("[botones] captura %d (frame %d, sala %s)\n", capPend, game.frame, game.d.rooms[game.room].name.c_str()); capPend = -1; }
+            vglSwapBuffers(GL_FALSE);
+        }
         bool vaTarde = true;
         {
             uint64_t te = sceKernelGetProcessTimeWide();

@@ -3,6 +3,7 @@
 Port personal en desarrollo. Usa los archivos de tu propia copia legal de Steam (app 851100, build 6049421); esta carpeta no debe publicarse con datos del juego ni código traducido.
 
 - **Estado y próximos pasos: [docs/ROADMAP.md](docs/ROADMAP.md)**
+- [Compilar desde cero y preparar los datos](docs/COMPILAR.md)
 - [Viabilidad y medidas](VIABILIDAD_LUNA_NIGHTS.md)
 - [Cómo funciona el puente](PUENTE_YYC.md)
 - Reglas comunes de los ports: `D:\Proyectos\_VitaComun`
