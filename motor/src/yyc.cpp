@@ -688,7 +688,7 @@ static std::map<std::string, std::pair<int, int>> gDrawPuro;   // nombre -> (lla
 // codigo traducido costaba hasta 8 ms por fotograma en la Vita. Mismos pasos y mismo orden de cuentas que el original. Lo que no es
 // el caso corriente (reanudar tras la pausa, destello que toca al jugador, tipos raros) devuelve false ANTES de escribir nada y
 // lo hace el original. gNativos = false (VS_NATIVOS=0, save/sinnativos): todo por el original.
-bool gNativos = true; static const int kNat = 6; static long gNatN[kNat] = {0}, gNatOrig[kNat] = {0};
+bool gNativos = true; static const int kNat = 8; static long gNatN[kNat] = {0}, gNatOrig[kNat] = {0};
 static inline int ncmp(double a, double b) { const double d = a - b; return std::fabs(d) <= 1e-5 ? 0 : d < 0 ? -1 : 1; }   // como XI_Ed46ca0
 static inline bool nnum(uint32_t p, double& v) { if (!p || rkind(p) != K_REAL) return false; v = QD(LD64(p)); return true; }
 static inline void npon(uint32_t p, double v) { const uint32_t k = rkind(p); if (k == K_STRING || k == K_ARRAY) rfree(p); rraw(p, v); }
@@ -783,14 +783,16 @@ static bool dibujaChispa(Instance* s) {   // gml_Object_player_bullet_effect_Dra
     return true;
 }
 // Casillas de variables por nombre para la lluvia, las gemas y TestCollision (nombres del propio juego)
-struct Cas { int pauseon, pause, resume, slow, mapx, mapy, xx, yy, desAnim, des, anim, moveOn, imgsp2, agua, tiles, temp, kabe, count, bound, angle, num, suction, suction2, grav, velx, inWater, top, randEnd, flash, flashN, vel, audio, lento; bool ok; };
+struct Cas { int pauseon, pause, resume, slow, mapx, mapy, xx, yy, desAnim, des, anim, moveOn, imgsp2, agua, tiles, temp, kabe, count, bound, angle, num, suction, suction2, grav, velx, inWater, top, randEnd, flash, flashN, vel, audio, lento, dir, vel2, rot, tx, ty, amo, velAmo, izq, abDer, abIzq, alfa, img, rojo; bool ok; };
 static const Cas& cas() {
     static Cas c; static bool listo = false; if (listo) return c; listo = c.ok = true;
     auto b = [&](const char* n) { for (size_t k = 0; k < gVarName.size() && k < NCAS; k++) if (gVarName[k] == n) return (int)k; c.ok = false; logf("[atajos] falta la variable %s%c", n, 10); return 0; };
     c.pauseon = b("pauseon"); c.pause = b("pause"); c.resume = b("resume"); c.slow = b("slow"); c.mapx = b("map_point_x"); c.mapy = b("map_point_y"); c.xx = b("xx"); c.yy = b("yy"); c.desAnim = b("des_anim"); c.des = b("des"); c.anim = b("anim");
     c.moveOn = b("move_on"); c.imgsp2 = b("imgsp2"); c.agua = b("suimen_power"); c.tiles = b("collision_Tiles"); c.temp = b("collision_temp"); c.kabe = b("kabe_out"); c.count = b("count"); c.bound = b("bound"); c.angle = b("angle"); c.num = b("juel_number");
     c.suction = b("suction"); c.suction2 = b("suction2"); c.grav = b("gravity_C"); c.velx = b("velocity_X"); c.inWater = b("in_water"); c.top = b("top"); c.randEnd = b("random_end"); c.flash = b("flash"); c.flashN = b("flash_count"); c.vel = b("move_speed");
-    c.audio = b("loop_audio_1004"); c.lento = b("slow_speed"); return c;
+    c.audio = b("loop_audio_1004"); c.lento = b("slow_speed");
+    c.dir = b("set_dir"); c.vel2 = b("set_speed"); c.rot = b("speed_rot"); c.tx = b("temp_x"); c.ty = b("temp_y"); c.amo = b("master_ob"); c.velAmo = b("master_speed"); c.izq = b("ob_left"); c.abDer = b("ob_right_bottom"); c.abIzq = b("ob_left_bottom");
+    c.alfa = b("alpha"); c.img = b("image"); c.rojo = b("red_count"); return c;
 }
 // gml_Script_TestCollision(x, y): hay suelo en el punto? Si no lo toca ningun objeto de la lista de choques, decide la casilla del
 // mapa (32 x 32: vacia, llena, 13 rampas y 15 techos o medias). Si toca un objeto, -1: que lo haga el original (mira collision_on).
@@ -938,18 +940,60 @@ static bool pasoGema(Instance* s) {   // gml_Object_juel_Step_0
     for (int o : {398, 404}) if (primero(o) && verdad(puntoEnObjeto(*G, s, o, s->x, s->y, true, verdad(nm)))) { vx *= 0.9; if (ncmp(gr, 1) > 0) gr = 1; inw = 1; gAguaN++; }
     npon(W(C.inWater), inw); npon(W(C.velx), vx); npon(W(C.grav), gr); return true;
 }
+// Niebla de la arena de Nitori y Flandre: unos 230 puntos que giran hacia fuera; cada uno dibuja el trozo hasta sus tres vecinos
+static inline Instance* nInst(uint32_t p, bool& raro) {   // instancia de una variable; raro: no es un identificador corriente
+    double v; if (!nnum(p, v) || (v != -1 && v < 100000)) { raro = true; return nullptr; } return v < 0 ? nullptr : G->findInstance((int)v);
+}
+static bool pasoNiebla(Instance* s) {   // gml_Object_boss_cloud_point_Step_0
+    if (const int q = nPausa(s)) return q > 0;
+    const Cas& C = cas(); Instance* j = primero(7); const uint32_t g = LD32(gGlobalBlk + 4); bool raro = false; double on, par, sig, tx, ty, dir, vel, rot, va, len;
+    Instance* a = nInst(slotPeek(s, C.amo), raro); if (!a || !j || !g || !nnum(slotPeek(j, C.pauseon), on) || !nnum(slotPeek(j, C.pause), par) || !nnum(slotPeek(j, C.resume), sig)) return false;
+    if (!nnum(slotPeek(s, C.tx), tx) || !nnum(slotPeek(s, C.ty), ty) || !nnum(slotPeek(s, C.dir), dir) || !nnum(slotPeek(s, C.vel2), vel) || !nnum(slotPeek(s, C.rot), rot) || !nnum(slotPeek(a, C.velAmo), va) || !nnum(g + 16 * C.lento, len)) return false;
+    if (!verdad(par) && ncmp(sig, 1) == 0) return false;   // el tiempo se reanuda: lo hace el original
+    auto W = [&](int c) { return varRef(guestOf(s), c); };
+    if (ncmp(on, 1) == 0) npon(W(C.imgsp2), s->image_speed);   // theworld()
+    if (verdad(par)) s->image_speed = 0;
+    else {
+        const double rad = QD(0x3f91df46a2529d3aull); tx += std::sin(dir * rad) * vel * len; ty += std::cos(dir * rad) * vel * len; rraw(W(C.tx), tx); rraw(W(C.ty), ty);
+        if (ncmp(rot, 90) < 0) { rot += 0.1 * va * len; rraw(W(C.rot), rot); }
+        const double d = 1 - std::cos(rot * rad); rraw(W(C.vel2), vel + d * d);
+        if (ncmp(s->x, (double)a->x + 1100) >= 0 || ncmp(s->x, (double)a->x - 1100) <= 0 || ncmp(s->y, (double)a->y + 1100) >= 0 || ncmp(s->y, (double)a->y - 1100) <= 0) G->destroyInstance(s);
+    }
+    G->setBuiltin(BV_X, s, -1, Value((double)a->x + tx)); G->setBuiltin(BV_Y, s, -1, Value((double)a->y + ty)); return true;
+}
+static long gNieblaFuera = 0;
+static bool dibujaNiebla(Instance* s) {   // gml_Object_boss_cloud_point_Draw_0
+    const Cas& C = cas(); Instance *m = primero(227), *j = primero(7), *n = primero(281); bool raro = false; double mx, my, mueve, par, rojo, al, img;
+    if (!m || !j || !n || !nnum(slotPeek(m, C.mapx), mx) || !nnum(slotPeek(m, C.mapy), my) || !nnum(slotPeek(j, C.pause), par) || !nnum(slotPeek(n, C.rojo), rojo) || !nnum(slotPeek(s, C.img), img)) return false;
+    Instance *a = nInst(slotPeek(s, C.amo), raro), *v[3] = {nInst(slotPeek(s, C.izq), raro), nInst(slotPeek(s, C.abDer), raro), nInst(slotPeek(s, C.abIzq), raro)}; if (raro) return false;
+    if (ncmp(mx, 21) > 0 || ncmp(my, 1) > 0 || !a) return true;
+    if (!nnum(slotPeek(a, C.moveOn), mueve) || !nnum(slotPeek(a, C.alfa), al)) return false;
+    if (!verdad(mueve) || !v[0] || !v[1] || !v[2]) return true;
+    const float xy[8] = {s->x, s->y, v[0]->x, v[0]->y, v[2]->x, v[2]->y, v[1]->x, v[1]->y};
+    const ViewState& w = G->views[0]; const auto X = std::minmax({xy[0], xy[2], xy[4], xy[6]}), Y = std::minmax({xy[1], xy[3], xy[5], xy[7]});   // la mayoria cae fuera de la pantalla
+    if (w.visible && w.angle == 0 && w.wview > 0 && (X.second < w.xview - 16 || X.first > w.xview + w.wview + 16 || Y.second < w.yview - 16 || Y.first > w.yview + w.hview + 16)) { gNieblaFuera++; return true; }
+    auto D = [&](int sp, double alfa) {
+        if (sp >= (int)G->sprites.size() || G->sprites[sp].frames.empty()) return; const int k = (int)G->sprites[sp].frames.size(); const SFrame& f = G->sprites[sp].frames[((int)std::floor(img) % k + k) % k];
+        const float uv[8] = {(float)f.sx, (float)f.sy, (float)(f.sx + f.sw), (float)f.sy, (float)(f.sx + f.sw), (float)(f.sy + f.sh), (float)f.sx, (float)(f.sy + f.sh)}; const uint32_t cc[4] = {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF};
+        gfx::quad(f.tex, xy, uv, cc, (float)alfa);
+    };
+    if (verdad(par)) { D(802, al); return true; }
+    if (ncmp(rojo, 0) > 0) D(803, al * rojo);
+    if (ncmp(rojo, 1) < 0) D(793, al);
+    return true;
+}
 static bool nativo(int fn, Instance* s) {
     static std::vector<signed char> cual;
     if (cual.empty()) {
-        static const char* n[kNat] = {"gml_Object_mp_get_ob_Step_0", "gml_Object_mp_get_ob_Draw_0", "gml_Object_player_bullet_effect_Step_0", "gml_Object_player_bullet_effect_Draw_0", "gml_Object_rain_ob_Step_0", "gml_Object_juel_Step_0"};
+        static const char* n[kNat] = {"gml_Object_mp_get_ob_Step_0", "gml_Object_mp_get_ob_Draw_0", "gml_Object_player_bullet_effect_Step_0", "gml_Object_player_bullet_effect_Draw_0", "gml_Object_rain_ob_Step_0", "gml_Object_juel_Step_0", "gml_Object_boss_cloud_point_Step_0", "gml_Object_boss_cloud_point_Draw_0"};
         static const std::pair<int, const char*> casillas[] = {{0x4af, "pauseon"}, {0x4a7, "pause"}, {0x4fe, "resume"}, {0x2af, "imgsp"}, {0x544, "second_jump_mode"}, {0x40e, "move_speed"}, {0x178, "dir"}, {0x5c9, "slow_speed"}, {0x47d, "outframe"},
             {0x47c, "outacceleration"}, {0x184, "dis_x"}, {0x185, "dis_y"}, {0x34e, "knock_back"}, {0x277, "homing"}, {0x748, "x_array"}, {0x773, "y_array"}, {0x556, "set_index"}, {0x613, "steam_china"}, {0x479, "out_dir"}};
         bool ok = true; for (auto& q : casillas) ok = ok && gVarName[q.first] == q.second;   // las tablas del juego son las esperadas
         cual.assign(XL_N, -1); if (ok) for (int k = 0; k < XL_N; k++) for (int m = 0; m < (cas().ok ? kNat : 4); m++) if (!strcmp(XL_NAME[k], n[m])) cual[k] = (signed char)m;
-        logf("[atajos] destellos, chispas, lluvia y gemas nativos: %s%c", ok ? "listos" : "tablas distintas, se queda el original", 10);
+        logf("[atajos] destellos, chispas, lluvia, gemas y niebla nativos: %s%c", ok ? "listos" : "tablas distintas, se queda el original", 10);
     }
     const int m = cual[fn]; if (m < 0 || !s) return false;
-    const bool r = m == 0 ? pasoDestello(s) : m == 1 ? dibujaDestello(s) : m == 2 ? pasoChispa(s) : m == 3 ? dibujaChispa(s) : m == 4 ? pasoLluvia(s) : pasoGema(s);
+    const bool r = m == 0 ? pasoDestello(s) : m == 1 ? dibujaDestello(s) : m == 2 ? pasoChispa(s) : m == 3 ? dibujaChispa(s) : m == 4 ? pasoLluvia(s) : m == 5 ? pasoGema(s) : m == 6 ? pasoNiebla(s) : dibujaNiebla(s);
     (r ? gNatN : gNatOrig)[m]++; return r;
 }
 static double gPeorUs = 0; static int gPeorFn = -1;
@@ -1083,7 +1127,7 @@ void yycReport() {
     for (auto& [n, e] : gDrawPuro) logf("[drawpuro] %-40s llamadas %6d cambian el estado %6d\n", n.c_str(), e.first, e.second);
     { std::vector<std::pair<int, std::string>> v; for (auto& [k, n] : gCuenta) v.push_back({n, k}); std::sort(v.rbegin(), v.rend()); for (size_t k = 0; k < v.size() && k < 2000; k++) logf("[cuenta] %6d %s\n", v[k].first, v[k].second.c_str()); }
 #endif
-    if (gNativos) logf("[atajos] nativos (originales): destello paso %ld (%ld) dibujo %ld (%ld), chispa paso %ld (%ld) dibujo %ld (%ld), lluvia %ld (%ld), gema %ld (%ld)\n", gNatN[0], gNatOrig[0], gNatN[1], gNatOrig[1], gNatN[2], gNatOrig[2], gNatN[3], gNatOrig[3], gNatN[4], gNatOrig[4], gNatN[5], gNatOrig[5]);
+    if (gNativos) logf("[atajos] nativos (originales): destello paso %ld (%ld) dibujo %ld (%ld), chispa paso %ld (%ld) dibujo %ld (%ld), lluvia %ld (%ld), gema %ld (%ld), niebla paso %ld (%ld) dibujo %ld (%ld, %ld fuera de la pantalla)\n", gNatN[0], gNatOrig[0], gNatN[1], gNatOrig[1], gNatN[2], gNatOrig[2], gNatN[3], gNatOrig[3], gNatN[4], gNatOrig[4], gNatN[5], gNatOrig[5], gNatN[6], gNatOrig[6], gNatN[7], gNatOrig[7], gNieblaFuera);
     logf("[atajos] suelo: %ld en C++, %ld por el original, %ld distintas; %ld gotas o gemas en el agua\n", gSueloN, gSueloOrig, gSueloMal, gAguaN);
     if (xl_rapidas == 2) logf("[atajos] %u llamadas comprobadas, %u por el atajo\n", xl_rap_n[0], xl_rap_n[1]);
     if (gColC == 2) logf("[atajos] collision_c/l/r/p: %ld comprobadas, %ld distintas; %ld vueltas quitadas a los cuchillos\n", gColCN, gColCMal, gFiltroQuitados);

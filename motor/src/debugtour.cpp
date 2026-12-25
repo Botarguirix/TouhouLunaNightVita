@@ -121,10 +121,12 @@ void logStats(const char* tag, const std::string& what, const Stats& s) {
 // izquierda/derecha; teclado (PC): flechas, D, A, S, W.
 struct Monkey { int dir = 0, dirLeft = 0; int hold[8] = {}; } gMk;
 uint32_t mkRand() { gRand = gRand * 1103515245u + 12345u; return gRand >> 16; }
+int gMkHacia = 0;   // hacia donde esta el jefe (-1, 1; 0 = no hay)
 std::vector<int> gMkKeys;   // Luna Nights: teclas del archivo save/monkey ("90 88 67 65"); vacio = las de Valdis
 void monkeyStep(Game& g) {
     auto& in = g.in;
-    if (gMk.dirLeft-- <= 0) { gMk.dir = (int)(mkRand() % 3) - 1; gMk.dirLeft = 30 + (int)(mkRand() % 90); }
+    if (gMk.dirLeft-- <= 0) { gMk.dir = (int)(mkRand() % 3) - 1; gMk.dirLeft = 30 + (int)(mkRand() % 90);
+        if (gMkHacia && mkRand() % 4) gMk.dir = gMkHacia; }   // jefe de verdad: 3 de cada 4 veces, hacia el
     if (!gMkKeys.empty()) {   // cada tecla: 1 de cada 12 frames empieza a pulsarse, de 2 a 40 frames (cargar la parada del tiempo)
         static int hold[16] = {};
         auto setKey = [&](int kc, bool on) { in.down[kc] = on; in.pressed[kc] = on && !in.prev[kc]; in.released[kc] = !on && in.prev[kc]; };
@@ -265,7 +267,13 @@ void keysStep(Game& g) {
 // bossrush.txt, dos formatos:
 //   "SALA FRAMES JEFE1 JEFE2 ..."          todos los jefes en la misma sala (la Arena del pueblo, 19-11)
 //   "salas FRAMES" + lineas "JEFE SALA"     cada jefe en su propia sala de combate (decision del usuario, 20-11)
-struct BossRush { int frames = 1800; std::vector<int> objs, rooms; int idx = -1, at = 0, enteredAt = -1, lastRoom = -1; long warn0 = 0; Stats st; } gBR;
+//   "eventos FRAMES" + lineas "JEFE SALA X Y REINTENTO [global=valor | antes=JEFE]"   Luna Nights: el combate de verdad (24-12). Lleva a Sakuya
+//       a X,Y y el evento del escenario coloca al jefe, cierra la arena y mueve la camara; REINTENTO = global.notsave (como al
+//       reintentar tras morir: sin dialogo); antes = forma anterior, a la que se
+//       deja sin vida para que salga esta. Mide desde que empieza la pelea (gauge.boss_mode). Los otros dos formatos solo crean
+//       al jefe junto a Sakuya: en este juego sale lejos de su arena y no pelea.
+struct EvJefe { int x, y, reint; std::string glob; int antes = -1; };
+struct BossRush { int frames = 1800; std::vector<EvJefe> ev; int fase = 0, puesto = 0, seguidos = 0; double hp0 = 0; std::vector<int> objs, rooms; int idx = -1, at = 0, enteredAt = -1, lastRoom = -1; long warn0 = 0; Stats st; } gBR;
 bool gBROn = false;
 std::string gBRSaveDir;
 void bossRushInit(Game& g, const std::string& saveDir) {
@@ -274,7 +282,13 @@ void bossRushInit(Game& g, const std::string& saveDir) {
     if (!f) return;
     char room[128], ob[128];
     if (std::fscanf(f, "%127s %d", room, &gBR.frames) == 2) {
-        if (!std::strcmp(room, "salas")) {
+        if (!std::strcmp(room, "eventos")) {
+            char ln[256]; while (std::fgets(ln, sizeof ln, f)) { char gl[64] = {}; EvJefe e{};
+                if (std::sscanf(ln, "%127s %127s %d %d %d %63s", ob, room, &e.x, &e.y, &e.reint, gl) < 5) continue;
+                e.glob = gl; if (e.glob.compare(0, 6, "antes=") == 0) { e.antes = objByName(g, gl + 6); e.glob.clear(); }
+                int o = objByName(g, ob), r = roomByName(g, room);
+                if (o >= 0 && r >= 0) { gBR.objs.push_back(o); gBR.rooms.push_back(r); gBR.ev.push_back(e); } else logf("[jefe] desconocido: %s en %s\n", ob, room); }
+        } else if (!std::strcmp(room, "salas")) {
             while (std::fscanf(f, "%127s %127s", ob, room) == 2) {
                 int o = objByName(g, ob), r = roomByName(g, room);
                 if (o >= 0 && r >= 0) { gBR.objs.push_back(o); gBR.rooms.push_back(r); }
@@ -292,6 +306,39 @@ void bossRushInit(Game& g, const std::string& saveDir) {
     gBROn = !gBR.objs.empty();
     if (gBROn) logf("[jefe] Boss Rush de prueba: %d jefes, %d frames cada uno\n", (int)gBR.objs.size(), gBR.frames);
 }
+void jefeEvento(Game& g) {   // formato "eventos": un paso del jefe actual
+    const EvJefe& e = gBR.ev[gBR.idx]; const int o = gBR.objs[gBR.idx], sala = gBR.rooms[gBR.idx]; const char* n = g.d.objects[o].name.c_str();
+    auto sigue = [&] { gBR.idx++; gBR.at = 0; gBR.fase = 0; if (gBR.idx >= (int)gBR.objs.size()) { logf("[jefe] Boss Rush terminado\n"); gBROn = false; } };
+    auto globales = [&] { yycGlobalSetN("notsave", e.reint); if (size_t q = e.glob.find('='); q != std::string::npos) yycGlobalSetN(e.glob.substr(0, q), std::atof(e.glob.c_str() + q + 1)); };
+    if (gBR.fase == 0) { globales(); gBR.at = 0; g.pendingRoom = sala; gBR.fase = 1; gBR.lastRoom = -1; return; }   // entra siempre de nuevo: la sala sin restos del jefe anterior
+    if (g.room != sala) { logf("[jefe] %s: el jugador salio de %s, se repite\n", n, g.d.rooms[sala].name.c_str()); gBR.fase = 0; return; }
+    if (gBR.fase == 1) {
+        if (g.frame - gBR.enteredAt < 90) return;
+        globales();
+        if (Instance* p = gObjPlayer >= 0 ? g.firstOf(gObjPlayer) : nullptr) { p->x = e.x; p->y = e.y; geomTouchObj(p->obj); gGeomEpoch++; p->hspeed = p->vspeed = 0; }
+        gBR.fase = 2; gBR.puesto = g.frame; logf("[jefe] f%d %s: Sakuya en %s %d,%d\n", g.frame, n, g.d.rooms[sala].name.c_str(), e.x, e.y); return;
+    }
+    Instance* j = nullptr; for (Instance* i : g.instancesOf(o)) if (i->alive) { j = i; break; }
+    double hp = 0, modo = 0; if (j) yycInstGetN(j, "enemy_hp", hp);
+    static const int og = objByName(g, "gauge"); if (Instance* q = og >= 0 ? g.firstOf(og) : nullptr) yycInstGetN(q, "boss_mode", modo);
+    Instance* pj = gObjPlayer >= 0 ? g.firstOf(gObjPlayer) : nullptr;
+    gMkHacia = j && pj ? (j->x > pj->x ? 1 : -1) : 0;
+    if (gBR.fase == 2) {   // 30 fotogramas seguidos: al cambiar de zona hay un instante con el jefe y boss_mode de antes
+        if (e.antes >= 0 && !j) if (Instance* a = g.firstOf(e.antes); a && a->alive && modo > 0.5) {
+            static int t = 0; if (++t % 120 == 0) { yycInstSetN(a, "enemy_hp", 0); logf("[jefe] f%d cae %s\n", g.frame, g.d.objects[e.antes].name.c_str()); } }
+        gBR.seguidos = j && modo > 0.5 ? gBR.seguidos + 1 : 0;
+        if (gBR.seguidos >= 30) { gBR.seguidos = 0; gBR.fase = 3; gBR.at = g.frame; gBR.st = Stats{}; gBR.hp0 = hp; gBR.warn0 = gWarnCount; logf("[jefe] f%d empieza %s, vida %.0f\n", g.frame, n, hp); }
+        else if (g.frame - gBR.puesto > 3600) { logf("[jefe] %s NO empieza (jefe %d, boss_mode %.0f)\n", n, j != nullptr, modo); sigue(); }
+        return;
+    }
+    gBR.seguidos = j ? 0 : gBR.seguidos + 1;
+    if (gBR.seguidos < 30 && g.frame - gBR.at < gBR.frames) return;
+    gBR.seguidos = 0; gMkHacia = 0;
+    logStats("[jefe]", std::to_string(gBR.idx + 1) + "/" + std::to_string(gBR.objs.size()) + " " + n + " en " + g.d.rooms[sala].name + (j ? " vida " + std::to_string((int)gBR.hp0) + "->" + std::to_string((int)hp) : " (derrotado)") +
+             " avisos nuevos " + std::to_string(gWarnCount - gBR.warn0), gBR.st);
+    yycPerfFrame(-1);   // perfil propio de cada jefe
+    sigue();
+}
 void bossRushStep(Game& g) {
     if (!gBROn || g.pendingRoom >= 0) return;
     const std::string& rn = g.d.rooms[g.room].name;
@@ -303,6 +350,7 @@ void bossRushStep(Game& g) {
         if (gMomoDraw && (rn.compare(0, 5, "stage") != 0 || g.frame - gBR.enteredAt < 300)) return;
         gBR.idx = 0; gBR.at = 0;
     }
+    if (!gBR.ev.empty()) { jefeEvento(g); return; }
     int target = gBR.rooms[gBR.idx], o = gBR.objs[gBR.idx];
     if (g.room != target) {   // a la sala del jefe (o de vuelta, si una puerta o una muerte lo saca)
         if (gBR.at != 0) logf("[jefe] %s: el jugador salio de %s, se repite\n", g.d.objects[o].name.c_str(), g.d.rooms[target].name.c_str());
