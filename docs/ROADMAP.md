@@ -1,10 +1,10 @@
 # Touhou Luna Nights PS Vita · ROADMAP
 
-Actualizado: 25-12-2026. Última build en la .75: 24-12 (release v0.4.0). Última medida del recorrido de 156 puntos: 21-12, **anterior a los atajos del 23-12**. Jefes: 25-12, en la .79 (versión 97).
+Actualizado: 25-12-2026. Última build en la .75: 24-12 (release v0.4.0). Última medida del recorrido de 156 puntos: 25-12 (versión 97, **a 500 MHz**; falta a 444). Jefes: 25-12, en la .79 (versión 97).
 Cómo funciona: [PUENTE_YYC.md](../PUENTE_YYC.md) · Viabilidad: [VIABILIDAD_LUNA_NIGHTS.md](../VIABILIDAD_LUNA_NIGHTS.md) · Reglas y lecciones comunes: `D:\Proyectos\_VitaComun` (01 arranque, 05 rendimiento, 09 errores, 12 Momodora).
 
 **Leyenda:** ✅ visto en la Vita · 🟡 hecho sin verificar en la Vita · 🔶 en curso · ⬜ sin empezar · ⏸️ aparcado · ⚠️ estimación o hipótesis.
-Todas las medidas son a 444 MHz de CPU y 222 MHz de GPU.
+Las medidas son a 444 MHz de CPU y 222 MHz de GPU, salvo el recorrido del 25-12 en la .75 (500 MHz, subidos en la consola). El registro lo dice: `[sistema] CPU`.
 
 ## Dónde estamos
 
@@ -21,7 +21,7 @@ Todas las medidas son a 444 MHz de CPU y 222 MHz de GPU.
 | 0 · Viabilidad | ✅ | – |
 | 1 · Primer escenario en la Vita | 🔶 | Vencer al primer jefe en partida real, parada del tiempo en la consola, oír la música |
 | 2 · Todo el juego en PC | 🔶 | Eventos raros y funciones que falten |
-| 3 · Todo el juego en la Vita | 🔶 | Repetir el recorrido con los atajos nuevos |
+| 3 · Todo el juego en la Vita | 🔶 | Repetir el recorrido a 444 MHz y mejorar stage05 4880,1727 y stage03 2960,991 |
 | 4 · Partida completa y estabilidad | ⬜ | Partida entera y 60 minutos seguidos |
 | 5 · Publicación | 🟡 | Decidir atajos y trucos; hacer público el repositorio |
 
@@ -98,7 +98,7 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 | 1.8 | Pasos/s en el registro | ✅ | En `[perf]` y `[recorrido]` |
 | 1.9 | Saltar, atacar y lanzar cuchillos en la Vita | 🟡 | Saltar y atacar, vistos en PC |
 | 1.10 | Parada del tiempo | 🟡 | Visto por el usuario en PC (22-12): mantener el ataque (Z / cuadrado), soltar → `slow` («SNAIL»); cruza la puerta giratoria y el foso de stage00 igual que el original (física del salto idéntica, leída en memoria del original). `exitem_B` vale 0 también en el original: no era la causa. Falta verlo en la Vita (cuadrado = `p_button00`) |
-| 1.11 | Siluetas y superficies vacías (`gpu_set_fog`, `draw_surface_general`) y los 3 shaders | ⬜ | Hoy no hacen nada |
+| 1.11 | Siluetas y superficies vacías (`gpu_set_fog`, `draw_surface_general`) y los 3 shaders | 🔶 | **Siluetas ✅ (25-12):** la orden no hacía nada y Sakuya salía repetida a todo color (visto por el usuario); ahora `setSilueta` en gfx.cpp pinta el dibujo en un color liso con la transparencia de la textura (`save/sinsiluetas` o `VS_SILUETAS=0` lo apaga). Falta: `draw_surface_general` y los shaders. Por comparar con el juego original: la onda roja al parar el tiempo (sale igual con y sin este cambio) |
 | 1.13 | Que el recorrido no se pare con diálogos ni carteles, y medir el final de stage02 | ✅ | El recorrido quita diálogos y objetos que recoger, y pasa solo la introducción |
 | 1.14 | Enemigos caros de stage02: `NSenemy_0_41` (Step) y `NSenemy_0_44` (Draw) | 🔶 | Hecho ✅: `NSenemy_0_41` de 9,4 a 5,2 ms por fotograma con consultas de choque directas (`gPuntos` en `yyc.cpp`, `puntoEnObjeto` en `runtime.cpp`). Se apagan con `save/sinrapidas` o `VS_PUNTOS=0`; `VS_PUNTOS=2` comprueba (1.319.000 consultas, 0 distintas). Falta: `NSenemy_0_44` (dibujo, 3,9 ms). Sin cambiar daño ni choques |
 | 1.15 | Quitar los tirones sueltos de 25 a 51 ms en la lógica (`[tiron]`) | ✅ | Instalación 33: de 9 a 0 en el recorrido. Era mirar en la tarjeta si existía cada sonido la primera vez que sonaba; ahora se lista la carpeta al arrancar (62 ms, `audio::existe`; se apaga con `save/sinrapidas` o `VS_SONIDOVIEJO=1`). `[tiron]` dice ya cuánto fue audio y, con el perfilador, el peor evento |
@@ -154,7 +154,7 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 ## Próximos pasos
 
 1. Usuario: jugar de partida nueva al primer jefe y decir sala o enemigo donde vaya lento.
-2. Vita: repetir el recorrido de 156 puntos con los atajos nuevos.
+2. Vita: repetir el recorrido de 156 puntos a 444 MHz (`work/recorrido75.sh`) y abaratar stage05 4880,1727 y stage03 2960,991.
 3. Probar la venta de gemas, «Modo dios» e «Ir a sala».
 4. Probar el convertidor en un PC sin las herramientas instaladas.
 5. El parón suelto de 470 ms (1.17).
@@ -221,3 +221,5 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 24-12 | Suelo (`gml_Script_TestCollision`, lo usan también jugador y enemigos), lluvia (`rain_ob`) y gemas (`juel`) en C++, sin recortar nada (`gSuelo` y `gNativos` en yyc.cpp; se apagan con `save/sinnativos`, `save/sinrapidas` o `VS_SUELO=0` y `VS_NATIVOS=0`). PC: idéntico (todas las variables e imágenes) en dos partidas de 2500 fotogramas, dos de 1600 y tres sitios con agua, estos con gotas y gemas forzadas; las 31 formas de suelo, comparadas 278.216 veces con el script original sin diferencias. Vita (versión 94, combate 5, seis pasadas alternadas, sin contar el segundo de la captura): peor segundo 58 pasos/s con los atajos y 40 a 46 con `sinnativos`, que apaga también destellos y chispas; lógica en el pico 8,7 a 10,5 ms frente a 15,2 a 17,9 | ✅ PC, ✅ Vita en ese combate |
 | 24-12 | Prueba de jefes con el combate real (nueve, con Flandre) y niebla de la arena de Nitori y Flandre (`boss_cloud_point`, unos 230 trozos) en C++; los trozos fuera de la pantalla no se envían a dibujar (`gNativos`; se apaga con `save/sinnativos`, `save/sinrapidas` o `VS_NATIVOS=0`). PC: idéntico (todas las variables e imágenes) en cuatro partidas de 3600 fotogramas, dos con el tiempo parado. Vita .79, una pasada por versión (95 y 96): Flandre de 55 a 60 pasos/s de media, peor segundo de 39 a 58 y fotogramas sin dibujar del 31 al 11 %; Nitori, peor segundo de 52 a 57 y del 16 al 5 % | ✅ Vita |
 | 25-12 | Guiones comunes de casi todo el juego (`pause_code`, `theworld`, `slow_motion`, `frameout`, `dir360`, `homing360`, `mp_sweeper`), humo del suelo (`tracing_smoke`) y bloques de la segunda fase de Reimu (`NSenemy_0_1b`) en C++, sin recortar nada (`xl_guion` en yyc.cpp, enganchado por `rapidas.py`; se apaga con `save/sinnativos`, `save/sinrapidas`, `VS_NATIVOS=0` o `VS_GUIONES=0`). PC: idéntico (todas las variables e imágenes) con los nueve jefes, con y sin tiempo parado, partidas de 3000 a 4200 fotogramas. Vita .79, versión 97, una pasada, 20 s por jefe: los nueve a 60, peor segundo 59, 0 avisos | ✅ Vita |
+| 25-12 | Recorrido de los 156 puntos en la .75 con la versión 97, una pasada, **a 500 MHz** (no comparable con el 21-12, a 444): 153 a 60 pasos/s, 120 sin fotogramas perdidos. Por debajo: stage05 4880,1727 a 50, stage03 2960,991 a 57 y stage02 8720,735 a 59. Lógica 2,6 ms y dibujo 5,1 ms de media. 0 cierres. A mitad, el agente dio `unknown ca`; `session connect` lo recuperó sin emparejar | ✅ medido |
+| 25-12 | Siluetas (`gpu_set_fog`): borde y estela de Sakuya, golpe de los enemigos en blanco, roce en azul. PC: lógica idéntica (3250 fotogramas en stage01, 04 y 05), solo cambian esos dibujos. Vita .75, versión 98, 15 puntos: se ven y no baja la velocidad (500 MHz; en stage05 4880,1727, 60 de media con 42 fotogramas perdidos, con otro azar que en la 97) | ✅ Vita |

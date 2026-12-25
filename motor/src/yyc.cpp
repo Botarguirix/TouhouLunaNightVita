@@ -1144,6 +1144,7 @@ bool yycInit(Game& g, std::string& err) {
     if (const char* r = getenv("VS_NATIVOS")) gNativos = atoi(r) != 0;
     if (const char* r = getenv("VS_SUELO")) gSuelo = atoi(r);
     if (const char* r = getenv("VS_GUIONES")) gGuiones = atoi(r);
+    if (const char* r = getenv("VS_SILUETAS")) gfx::gSiluetas = atoi(r) != 0;
     if (const char* r = getenv("VS_DIRECTA")) gDirecta = atoi(r) != 0;
     if (getenv("YYC_PERF")) { gYycPerf = true; gYycLentoUs = atof(getenv("YYC_PERF")); }   // YYC_PERF=2 (o save/yycperfil con un 2): tambien cada funcion integrada (cuesta mucho en la Vita)
     gVtable = galloc(64); for (int k = 0; k < 8; k++) ST32(gVtable + 4 * k, 0x03ff8100u + 4 * k);

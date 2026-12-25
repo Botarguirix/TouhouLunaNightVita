@@ -434,6 +434,7 @@ int main(int, char**) {
     vs::gYycExe = gameDir + "/touhou_luna_nights.exe";   // solo se leen sus datos (.rdata y .data)
     if (vs::testFileExists(saveDir, "sinrapidas")) audio::gListaSonidos = false;   // antes de audioInit
     if (vs::testFileExists(saveDir, "sinfiltroc")) { vs::gFiltroC = false; logf("[prueba] cuchillos con la lista de choques completa\n"); }
+    if (vs::testFileExists(saveDir, "sinsiluetas")) { gfx::gSiluetas = false; logf("[prueba] sin siluetas (gpu_set_fog)\n"); }
     if (vs::testFileExists(saveDir, "sinnativos")) { vs::gNativos = false; vs::gSuelo = 0; logf("[prueba] destellos, chispas, lluvia, gemas y suelo por el codigo original\n"); }
     if (vs::testFileExists(saveDir, "sincolc")) { vs::gColC = 0; logf("[prueba] collision_c (cuchillos) por el codigo original\n"); }
     if (vs::testFileExists(saveDir, "det")) { game.det = true; game.detSeed = 7; }   // pruebas: azar del juego fijo (como --det 7 en PC) para comparar medidas

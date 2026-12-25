@@ -859,18 +859,21 @@ static void applyBlend() {
 // dibujar algo con el (syncState, desde bindBatch y quadReplay). Asi "mezcla 0 -> 1" sin dibujos entre medias no corta el lote:
 // las particulas que ponen draw_set_blend_mode(1)/(0) y texture_set_interpolation por instancia van en un solo lote.
 static int gWantEq = 0, gWantSrc = GL_SRC_ALPHA, gWantDst = GL_ONE_MINUS_SRC_ALPHA; static bool gWantLinear = false, gWantRepeat = false, gStateDirty = false;
+// Silueta (gpu_set_fog del juego): el dibujo entero en un color liso, con la transparencia de la textura. Estelas de Sakuya, golpe de los
+// enemigos, bordes. Con un shader del juego activo no se aplica. Apagar: VS_SILUETAS=0 o save/sinsiluetas.
+bool gSiluetas = true; static bool gWantSil = false, gSil = false; static uint32_t gSilCol = 0;
 static const bool gStateEager = std::getenv("VS_SINESTADOPEREZOSO") != nullptr;
 static void syncState() {
     if (!gStateDirty) return;
     gStateDirty = false;
     bool bl = gWantEq != gBlendEq || gWantSrc != gBlendSrc || gWantDst != gBlendDst;
-    if (!bl && gWantLinear == gLinear && gWantRepeat == gRepeat) return;
-    flush();
+    if (!bl && gWantLinear == gLinear && gWantRepeat == gRepeat && gWantSil == gSil) return;
+    flush(); gSil = gWantSil;
     if (bl) { gBlendEq = gWantEq; gBlendSrc = gWantSrc; gBlendDst = gWantDst; applyBlend(); }
     gLinear = gWantLinear; gRepeat = gWantRepeat;
 }
 static void markState() {
-    gStateDirty = gWantEq != gBlendEq || gWantSrc != gBlendSrc || gWantDst != gBlendDst || gWantLinear != gLinear || gWantRepeat != gRepeat;
+    gStateDirty = gWantEq != gBlendEq || gWantSrc != gBlendSrc || gWantDst != gBlendDst || gWantLinear != gLinear || gWantRepeat != gRepeat || gWantSil != gSil;
     if (gStateEager) syncState();
 }
 bool sinEfecto(float alpha) {
@@ -898,6 +901,29 @@ static GLenum gmBlend(int b) {
 void setBlendExt(int s, int d) { setBlendState(0, gmBlend(s), gmBlend(d)); }
 void setFilter(bool linear) { gWantLinear = linear; markState(); }
 void setRepeat(bool r) { gWantRepeat = r; markState(); }
+void setSilueta(bool on, uint32_t bgr) { gWantSil = on && gSiluetas; gSilCol = bgr & 0xFFFFFF; markState(); }
+static inline uint32_t silCol(uint32_t c) { return gWantSil && gProg < 0 ? gSilCol : c; }
+#ifndef GL_COMBINE
+#define GL_COMBINE 0x8570
+#define GL_COMBINE_RGB 0x8571
+#define GL_COMBINE_ALPHA 0x8572
+#define GL_PRIMARY_COLOR 0x8577
+#define GL_SRC0_RGB 0x8580
+#define GL_SRC1_RGB 0x8581
+#define GL_SRC0_ALPHA 0x8588
+#define GL_SRC1_ALPHA 0x8589
+#define GL_OPERAND0_RGB 0x8590
+#define GL_OPERAND0_ALPHA 0x8598
+#define GL_OPERAND1_ALPHA 0x8599
+#endif
+static void entorno(bool sil) {   // color: el del vertice; alfa: textura por vertice
+    static bool puesto = false; if (sil == puesto) return; puesto = sil;
+    if (!sil) { glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE); return; }
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
+    glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, GL_REPLACE); glTexEnvi(GL_TEXTURE_ENV, GL_SRC0_RGB, GL_PRIMARY_COLOR); glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND0_RGB, GL_SRC_COLOR);
+    glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_ALPHA, GL_MODULATE); glTexEnvi(GL_TEXTURE_ENV, GL_SRC0_ALPHA, GL_TEXTURE); glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND0_ALPHA, GL_SRC_ALPHA);
+    glTexEnvi(GL_TEXTURE_ENV, GL_SRC1_ALPHA, GL_PRIMARY_COLOR); glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND1_ALPHA, GL_SRC_ALPHA);
+}
 
 uint64_t gVertsTotal = 0, gDrawsTotal = 0;   // vertices y lotes enviados (perfilador de dibujo)
 void flush();
@@ -946,6 +972,7 @@ static void flushReal(const Vtx* base, size_t n) {
     glTexCoordPointer(2, GL_FLOAT, sizeof(Vtx), &base[0].u);
     glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vtx), &base[0].r);
     const Prog* pr = gProg >= 0 && gProg < (int)gProgs.size() && gProgs[gProg].id ? &gProgs[gProg] : nullptr;
+    entorno(gSil && !pr);
     if (pr) {   // shader del juego: atributos in_Position/in_Colour/in_TextureCoord y matriz mundo-vista-proyeccion
         if (pr->mats >= 0) {   // gm_Matrices[0..4]: vista, proyeccion, mundo, mundo-vista, mundo-vista-proyeccion
             static const float I[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -1014,7 +1041,7 @@ void quadRecord(std::vector<QuadRec>* r, bool soloGrabar) { gQuadRec = r; gRecOn
 // pantalla; en la Vita costaba una copia completa y dos cambios de escena. VS_SINAUTOCOPIANULA: como antes.
 static bool selfDrawNoop(const float xy[8], const float uv[8], const uint32_t c[4], float alpha) {
     static const bool off = std::getenv("VS_SINAUTOCOPIANULA") != nullptr;
-    if (off || gProg >= 0 || gHud.on || !(alpha >= 1.f)) return false;
+    if (off || gWantSil || gProg >= 0 || gHud.on || !(alpha >= 1.f)) return false;
     if (!(gWantEq == 2 || (gWantEq == 0 && gWantSrc == GL_SRC_ALPHA && gWantDst == GL_ONE_MINUS_SRC_ALPHA))) return false;
     for (int k = 0; k < 4; k++) if ((c[k] & 0xFFFFFF) != 0xFFFFFF) return false;
     for (int k = 0; k < 8; k++) if (xy[k] != uv[k]) return false;
@@ -1044,7 +1071,7 @@ void quad(int tex, const float xy0[8], const float uvPix[8], const uint32_t c[4]
     float a = std::max(0.f, std::min(1.f, alpha)); uint8_t ab = (uint8_t)(long)((double)(a * 255) + 0.5);
     Vtx v[4];
     for (int k = 0; k < 4; k++) {
-        uint32_t ck = c[k]; float vv = uvPix[k * 2 + 1] * ih;
+        uint32_t ck = silCol(c[k]); float vv = uvPix[k * 2 + 1] * ih;
         v[k] = Vtx{xy[k * 2], xy[k * 2 + 1], uvPix[k * 2] * iw, flip ? 1.f - vv : vv, (uint8_t)(ck & 255), (uint8_t)((ck >> 8) & 255), (uint8_t)((ck >> 16) & 255), ab};
     }
     if (gRecOnly) { QuadRec& q = gQuadRec->emplace_back(); q.tex = tex; std::memcpy(q.v, v, sizeof q.v); return; }
@@ -1055,7 +1082,7 @@ void quad(int tex, const float xy0[8], const float uvPix[8], const uint32_t c[4]
 static_assert(sizeof(Vtx) * 4 == sizeof(QuadRec::v), "QuadRec");
 Vert* quadsAbrir(int tex, int n, float& iw, float& ih) {
     static_assert(sizeof(Vtx) == sizeof(Vert), "Vert");
-    int w, h; if (gQuadRec || tex <= -1000 || gHud.on || gDiscard || !resolve(tex, w, h)) return nullptr;
+    int w, h; if (gWantSil || gQuadRec || tex <= -1000 || gHud.on || gDiscard || !resolve(tex, w, h)) return nullptr;
     iw = 1.f / w; ih = 1.f / h;
     bindBatch(tex, n * 6); size_t n0 = gBatch.size(); gBatch.resize(n0 + n * 6); return (Vert*)&gBatch[n0];
 }
@@ -1124,7 +1151,7 @@ void tris(int tex, int n, const float* xy0, const float* uv, const uint32_t* c, 
     const float* xy = gHud.on ? hudXf(xy0, n, hx.data()) : xy0;
     bindBatch(tex, n);
     float iw = 1.f / w, ih = 1.f / h;
-    for (int k = 0; k < n; k++) gBatch.push_back(mk(xy[k * 2], xy[k * 2 + 1], uv ? uv[k * 2] * iw : 0, uv ? uv[k * 2 + 1] * ih : 0, c[k], a[k]));
+    for (int k = 0; k < n; k++) gBatch.push_back(mk(xy[k * 2], xy[k * 2 + 1], uv ? uv[k * 2] * iw : 0, uv ? uv[k * 2 + 1] * ih : 0, silCol(c[k]), a[k]));
 }
 
 void line(float x1, float y1, float x2, float y2, uint32_t c1, uint32_t c2, float alpha, float width) {
@@ -1260,6 +1287,7 @@ static int copyForSelfDraw(int h) {
     Tex* src = find(h); if (!src) return h;
     int w = src->w, hh = src->h;
     if (!gTmpSurf || gTmpW != w || gTmpH != hh) { { static int nr = 0; if (nr++ < 50) gfxLog("[gfx] copia propia: superficie temporal %dx%d (antes %dx%d)%c", w, hh, gTmpW, gTmpH, 10); } if (gTmpSurf) surfaceFree(gTmpSurf); gTmpSurf = surfaceCreate(w, hh); gTmpW = w; gTmpH = hh; if (gTmpSurf == -1) { gTmpSurf = 0; return h; } }
+    struct SinSil { bool v = gWantSil; SinSil() { gWantSil = false; markState(); } ~SinSil() { gWantSil = v; markState(); } } sinSil;   // la copia, sin silueta
     syncState();   // estado perezoso: el pedido ya aplicado, y la copia lo fija tambien como pedido (quad() sincroniza)
     int prog = gProg; GLenum bs = gBlendSrc, bd = gBlendDst; int be = gBlendEq; bool m[4] = {gMask[0], gMask[1], gMask[2], gMask[3]};
     shaderSet(-1);

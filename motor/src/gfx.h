@@ -38,6 +38,7 @@ bool quadsRecord(int tex, const float* xy, int n, const float uvPix[8], uint32_t
 void tris(int tex, int n, const float* xy, const float* uvPix, const uint32_t* bgr, const float* alpha);
 void line(float x1, float y1, float x2, float y2, uint32_t c1, uint32_t c2, float alpha, float width);
 void flush();
+extern bool gSiluetas; void setSilueta(bool on, uint32_t bgr);   // gpu_set_fog
 void finishGpu();   // flush + glFinish (diagnostico save/gpudebug)
 extern bool gNoSelfCopy;   // diagnostico: save/sincopia
 extern bool gGfxCheck;   // diagnostico: save/gfxcheck
