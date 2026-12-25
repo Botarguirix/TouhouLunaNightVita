@@ -64,7 +64,14 @@ static uint32_t* casilla(const Value& el, double x, double y) {
     int cx = (int)std::floor((x - q->x - q->mx) / gTs[q->ts].tw), cy = (int)std::floor((y - q->y - q->my) / gTs[q->ts].th);
     return cx < 0 || cy < 0 || cx >= q->w || cy >= q->h ? nullptr : &q->d[(size_t)cy * q->w + cx];
 }
-double lunaCasillaEn(const Value& el, double x, double y) { uint32_t* p = casilla(el, x, y); return p ? (double)*p : -1.0; }
+#ifndef __vita__
+int gCasillaPrueba = -1;   // VS_SUELO=3: forma de casilla fingida
+#endif
+double lunaCasillaEn(const Value& el, double x, double y) {
+#ifndef __vita__
+    if (gCasillaPrueba >= 0) return gCasillaPrueba;
+#endif
+    uint32_t* p = casilla(el, x, y); return p ? (double)*p : -1.0; }
 VS_FN(tilemap_get_at_pixel) { uint32_t* p = casilla(a[0], a[1].num(), a[2].num()); return Value(p ? (double)*p : -1.0); }
 VS_FN(tilemap_set_at_pixel) { uint32_t* p = casilla(a[0], a[2].num(), a[3].num()); if (p) *p = (uint32_t)a[1].i64(); return Value(p ? 1.0 : 0.0); }
 

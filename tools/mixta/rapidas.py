@@ -13,6 +13,8 @@ for p in sorted(glob.glob('work/mixta/gen/xl_*.c')):
         if a + ' XL_RAPIDA' not in s: s = s.replace(a, f"{a} XL_RAPIDA({f}, {int(f in SIN_FL)});")
     if 'void F_401000(CPU *c) {' in s and 'xl_colsalta' not in s:   # TestCollision: principio de cada vuelta del bucle de tipos
         assert s.count('L4014cc:;') == 1; s = s.replace('L4014cc:;', 'L4014cc:; xl_colsalta(esp + 0x458u, esp + 0x468u, esp + 0x488u, esp + 0x478u, LD32(ebp + 8u));')
+    # el script entero en C++ (declaracion aqui y no en xl_rapidas.h para no recompilar toda la logica)
+    if 'void F_401000(CPU *c) {' in s and 'xl_suelo' not in s: s = s.replace('void F_401000(CPU *c) {', 'void F_401000(CPU *c) { extern int xl_suelo(CPU *c); if (xl_suelo(c)) return;')
     for f, n in (('4059e0', 'xl_colc'), ('406360', 'xl_coll'), ('406d60', 'xl_colr'), ('407760', 'xl_colp')):   # scripts collision_c/l/r/p: atajos nativos en yyc.cpp
         if f'void F_{f}(CPU *c) {{' in s and n + '(c)' not in s: s = s.replace(f'void F_{f}(CPU *c) {{', f'void F_{f}(CPU *c) {{ if ({n}(c)) return;')
     # elemento de array para escribir: camino rapido en linea XI_Ed35c50 (xlrt_pe.h); xlat.py ya lo genera asi

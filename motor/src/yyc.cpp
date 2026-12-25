@@ -688,7 +688,7 @@ static std::map<std::string, std::pair<int, int>> gDrawPuro;   // nombre -> (lla
 // codigo traducido costaba hasta 8 ms por fotograma en la Vita. Mismos pasos y mismo orden de cuentas que el original. Lo que no es
 // el caso corriente (reanudar tras la pausa, destello que toca al jugador, tipos raros) devuelve false ANTES de escribir nada y
 // lo hace el original. gNativos = false (VS_NATIVOS=0, save/sinnativos): todo por el original.
-bool gNativos = true; static long gNatN[4] = {0}, gNatOrig[4] = {0};
+bool gNativos = true; static const int kNat = 6; static long gNatN[kNat] = {0}, gNatOrig[kNat] = {0};
 static inline int ncmp(double a, double b) { const double d = a - b; return std::fabs(d) <= 1e-5 ? 0 : d < 0 ? -1 : 1; }   // como XI_Ed46ca0
 static inline bool nnum(uint32_t p, double& v) { if (!p || rkind(p) != K_REAL) return false; v = QD(LD64(p)); return true; }
 static inline void npon(uint32_t p, double v) { const uint32_t k = rkind(p); if (k == K_STRING || k == K_ARRAY) rfree(p); rraw(p, v); }
@@ -782,18 +782,174 @@ static bool dibujaChispa(Instance* s) {   // gml_Object_player_bullet_effect_Dra
     G->drawSpriteFrame(s->sprite, sub, (double)(float)s->x, (double)(float)s->y, (double)(float)s->xscale, (double)(float)s->yscale, (double)(float)s->angle, 0xFF8080, (double)(float)((vel - 2.5) * QD(0x3fc1110e453d20f3ull)));
     return true;
 }
+// Casillas de variables por nombre para la lluvia, las gemas y TestCollision (nombres del propio juego)
+struct Cas { int pauseon, pause, resume, slow, mapx, mapy, xx, yy, desAnim, des, anim, moveOn, imgsp2, agua, tiles, temp, kabe, count, bound, angle, num, suction, suction2, grav, velx, inWater, top, randEnd, flash, flashN, vel, audio, lento; bool ok; };
+static const Cas& cas() {
+    static Cas c; static bool listo = false; if (listo) return c; listo = c.ok = true;
+    auto b = [&](const char* n) { for (size_t k = 0; k < gVarName.size() && k < NCAS; k++) if (gVarName[k] == n) return (int)k; c.ok = false; logf("[atajos] falta la variable %s%c", n, 10); return 0; };
+    c.pauseon = b("pauseon"); c.pause = b("pause"); c.resume = b("resume"); c.slow = b("slow"); c.mapx = b("map_point_x"); c.mapy = b("map_point_y"); c.xx = b("xx"); c.yy = b("yy"); c.desAnim = b("des_anim"); c.des = b("des"); c.anim = b("anim");
+    c.moveOn = b("move_on"); c.imgsp2 = b("imgsp2"); c.agua = b("suimen_power"); c.tiles = b("collision_Tiles"); c.temp = b("collision_temp"); c.kabe = b("kabe_out"); c.count = b("count"); c.bound = b("bound"); c.angle = b("angle"); c.num = b("juel_number");
+    c.suction = b("suction"); c.suction2 = b("suction2"); c.grav = b("gravity_C"); c.velx = b("velocity_X"); c.inWater = b("in_water"); c.top = b("top"); c.randEnd = b("random_end"); c.flash = b("flash"); c.flashN = b("flash_count"); c.vel = b("move_speed");
+    c.audio = b("loop_audio_1004"); c.lento = b("slow_speed"); return c;
+}
+// gml_Script_TestCollision(x, y): hay suelo en el punto? Si no lo toca ningun objeto de la lista de choques, decide la casilla del
+// mapa (32 x 32: vacia, llena, 13 rampas y 15 techos o medias). Si toca un objeto, -1: que lo haga el original (mira collision_on).
+int gSuelo = 1; static long gSueloN = 0, gSueloOrig = 0, gSueloMal = 0, gAguaN = 0;   // VS_SUELO=0 o save/sinrapidas: como antes; 2: comprobar
+static int sueloEn(Instance* s, double x, double y) {
+    const Cas& C = cas(); double til; if (!C.ok || !s || !nnum(slotPeek(s, C.tiles), til)) return -1;
+    if (puntoEnObjeto(*G, s, -3, x, y, false, true) != -4) {
+        Instance* m = primero(227); uint32_t n; const uint32_t d = m ? nfila(slotPeek(m, C.temp), n) : 0; if (!d) return -1;
+        const int no = (int)G->d.objects.size();
+        for (uint32_t k = 0; k < n; k++) { const int t = Value(QD(LD64(d + 16 * k))).ival(); if (t < 0 || t >= no || puntoEnObjeto(*G, s, t, x, y, true, true) != -4) return -1; }
+    }
+    const double c = lunaCasillaEn(Value(til), x, y); if (ncmp(c, 0) == 0) return 0; if (ncmp(c, 1) == 0) return 1;
+    if (!(c > 0 && c <= 30)) return 0;
+    const double h = x - std::floor(x / 32) * 32, v = y - std::floor(y / 32) * 32;
+    auto mas = [&](double q) { return ncmp(v, q) >= 0; }; auto menos = [&](double q) { return ncmp(v, q) <= 0; };
+    switch ((int)c) {
+        case 2: return mas(h * 0.5); case 3: return mas(16 + h * 0.5); case 4: return mas(32 - h * 0.5); case 5: return mas(16 - h * 0.5); case 6: return mas(h); case 7: return mas(32 - h);
+        case 8: return mas(h * 0.25); case 9: return mas(8 + h * 0.25); case 10: return mas(16 + h * 0.25); case 11: return mas(24 + h * 0.25);
+        case 12: return mas(32 - h * 0.25); case 13: return mas(24 - h * 0.25); case 14: return mas(16 - h * 0.25); case 15: return mas(8 - h * 0.25);
+        case 16: return mas(16); case 17: return mas(8); case 18: return menos(16); case 19: return menos(32 - h); case 20: return menos(h);
+        case 21: return mas(h) && !mas(h + 16); case 22: return mas(32 - h) && !mas(32 - h + 16); case 23: return menos(h - 16); case 24: return menos(32 - h - 16);
+        case 25: return ncmp(h, 16) >= 0; case 26: return ncmp(h, 16) <= 0; case 27: return mas(48 - h); case 28: return mas(h + 16); case 29: return mas(16 - h); case 30: return mas(h - 16);
+    }
+    return -1;
+}
+extern "C" void F_401000(CPU*);
+#ifndef __vita__
+extern int gCasillaPrueba;   // fn_luna.cpp
+#endif
+extern "C" int xl_suelo(CPU* c) {   // principio de F_401000 (tools/mixta/rapidas.py); 1 = hecho
+    static bool dentro = false; if (!gSuelo || dentro || !G) return 0;
+    const uint32_t sp = c->r[4], res = LD32(sp + 12), q = LD32(sp + 20); double x, y; if ((int)LD32(sp + 16) < 2 || !nnum(LD32(q), x) || !nnum(LD32(q + 4), y)) return 0;
+    const int v = sueloEn(hostOf(LD32(sp + 4)), x, y); if (v < 0) { gSueloOrig++; return 0; } gSueloN++;
+#ifndef __vita__
+    if (gSuelo == 3) {   // PC: las 31 formas de casilla en este mismo punto, comparadas con el script original
+        const CPU antes = *c; const uint32_t r2 = LD32(antes.r[4]); dentro = true;
+        for (int k = 0; k <= 31; k++) { gCasillaPrueba = k; const int n = sueloEn(hostOf(LD32(sp + 4)), x, y); F_401000(c); gSueloN++; if (n >= 0 && (rreal(res) > 0.5) != (n == 1)) { gSueloMal++; warn1("SUELO DISTINTO en la forma " + std::to_string(k)); } *c = antes; ST32(sp, r2); }
+        gCasillaPrueba = -1; dentro = false;
+    }
+#endif
+    if (gSuelo == 2) { dentro = true; F_401000(c); dentro = false; if ((rreal(res) > 0.5) != (v == 1) || rkind(res) != K_REAL) { gSueloMal++; warn1("SUELO DISTINTO en " + cadena()); } return 1; }
+    rfree(res); rraw(res, v); c->r[0] = res; c->r[4] += 4; return 1;
+}
+static bool suelo(Instance* s, double x, double y) {   // lo mismo desde un evento en C++, con el script original de reserva
+    const int v = gSuelo ? sueloEn(s, x, y) : -1; if (v >= 0) { gSueloN++; return v == 1; }
+    static const int f = gFnByName["gml_Script_TestCollision"]; const uint32_t p = galloc(8), ax = newSlot(), ay = newSlot(), res = newSlot(), g = guestOf(s);
+    rraw(ax, x); rraw(ay, y); ST32(p, ax); ST32(p + 4, ay); gCtx.push_back({s, s}); const uint32_t a[5] = {g, g, res, 2, p}; runFn(f, a, 5); gCtx.pop_back();
+    const bool r = rreal(res) > 0.5; rfree(res); gfree(res); gfree(ax); gfree(ay); gfree(p); return r;
+}
+static bool verdad(double v) { return v > 0.5; }
+static bool pasoLluvia(Instance* s) {   // gml_Object_rain_ob_Step_0
+    if (const int q = nPausa(s)) return q > 0;
+    const Cas& C = cas(); Instance *m = primero(227), *j = primero(7), *k = primero(218); double mx, my, par, len, on, sig, cx, cy, cae, des, an, a1, til; if (!m || !j || !k || s->obj == 7) return false;
+    if (!nnum(slotPeek(m, C.mapx), mx) || !nnum(slotPeek(m, C.mapy), my) || !nnum(slotPeek(j, C.pause), par) || !nnum(slotPeek(j, C.slow), len) || !nnum(slotPeek(j, C.pauseon), on) || !nnum(slotPeek(j, C.resume), sig)) return false;
+    if (!nnum(slotPeek(k, C.xx), cx) || !nnum(slotPeek(k, C.yy), cy) || !nnum(slotPeek(s, C.desAnim), cae) || !nnum(slotPeek(s, C.des), des) || !nnum(slotPeek(s, C.anim), an) || !nnum(slotPeek(s, C.tiles), til) || !nnum(0x117cce8u, a1)) return false;
+    if (!verdad(par) && ncmp(sig, 1) == 0) return false;   // el tiempo se reanuda: lo hace el original
+    auto W = [&](int c) { return varRef(guestOf(s), c); }; auto B = [&](int v, double x) { G->setBuiltin(v, s, -1, Value(x)); };
+    auto agua = [&](double x, double y) { return puntoEnObjeto(*G, s, 398, x, y, verdad(a1), verdad(a1)); };
+    const bool fondo = !((ncmp(mx, 5) <= 0 || ncmp(mx, 13) >= 0) && ncmp(my, 13) == 0); const double f = fondo ? 0.5 : 1;   // zonas sin lluvia por delante
+    B(BV_DEPTH, fondo ? 730 : 110);
+    if (!verdad(cae)) {
+        double al = 0.75;
+        if (verdad(par)) B(BV_IMAGE_INDEX, an + 1);
+        else if (verdad(len)) { B(BV_Y, (double)s->y + 1); B(BV_IMAGE_INDEX, an + 1); }
+        else { B(BV_Y, (double)s->y + 10); B(BV_IMAGE_INDEX, 0); al = 0.25; }
+        B(BV_ALPHA, al * f);
+        if (ncmp(s->x, cx) < 0) B(BV_X, (double)s->x + 640);
+        if (ncmp(s->x, cx + 640) > 0) B(BV_X, (double)s->x - 640);
+        if (ncmp(s->y, cy + 360) > 0) G->destroyInstance(s);
+        if (!fondo) {
+            const double x = s->x, y = s->y;
+            if (lunaCasillaEn(Value(til), x, y + 16) > 0.5 && suelo(s, x, y + 15)) npon(W(C.desAnim), 1);
+            const int w = agua(x, y + 15);
+            if (verdad(w)) { gAguaN++;   // cae en el agua: la mueve
+                npon(W(C.desAnim), 1); Instance* o = G->findInstance(w); double d = (x - o->x) / 2; if (ncmp(d, 0) < 0) d = 0; const double t = (double)o->xscale * 32; if (ncmp(d, t) > 0) d = t;
+                npon(arrLval(varRef(guestOf(o), C.agua), (int)cvtt_d(d)), 1);
+            }
+        }
+    } else {
+        npon(W(C.moveOn), 0);
+        if (verdad(des)) {
+            if (verdad(par)) { B(BV_ALPHA, 1 * f); B(BV_IMAGE_SPEED, 0); B(BV_SPRITE_INDEX, 864); }
+            else { const bool l = verdad(len); B(BV_ALPHA, (l ? 1 : 0.5) * f); B(BV_IMAGE_SPEED, 1); B(BV_SPRITE_INDEX, l ? 864 : 863); if (ncmp(s->image_index, l ? 11.5 : 2.5) >= 0) G->destroyInstance(s); }
+        } else for (int n = 0; n < 10; n++) {
+            if (suelo(s, s->x, (double)s->y + 15) || verdad(agua(s->x, (double)s->y + 15))) { B(BV_Y, (double)s->y - 1); continue; }
+            npon(W(C.des), 1); B(BV_SPRITE_INDEX, verdad(len) ? 864 : 863); B(BV_IMAGE_INDEX, 0); B(BV_IMAGE_SPEED, 1); break;
+        }
+    }
+    if (ncmp(on, 1) == 0) npon(W(C.imgsp2), s->image_speed);   // theworld()
+    if (verdad(par)) { s->image_speed = 0; return true; }
+    an += 0.25; if (ncmp(an, 10) > 0) an -= 10; npon(W(C.anim), an); return true;
+}
+static bool pasoGema(Instance* s) {   // gml_Object_juel_Step_0
+    if (const int q = nPausa(s)) return q > 0;
+    static BuiltinFn choque = builtinRegistry()["collision_circle"];
+    const Cas& C = cas(); Instance *j = primero(7), *k = primero(218); const uint32_t g = LD32(gGlobalBlk + 4); if (!j || !k || !g || !choque || primero(259)) return false;
+    double par, on, sig, cx, cy, lento, kabe, cnt, ang, num, suc, suc2, gr, vx, inw, top, fin, fl, fln, ve, nm;
+    if (!nnum(slotPeek(j, C.pause), par) || !nnum(slotPeek(j, C.pauseon), on) || !nnum(slotPeek(j, C.resume), sig) || !nnum(slotPeek(k, C.xx), cx) || !nnum(slotPeek(k, C.yy), cy) || !nnum(g + 16 * C.lento, lento) || !nnum(0x117cb78u, nm)) return false;
+    if (!nnum(slotPeek(s, C.kabe), kabe) || !nnum(slotPeek(s, C.count), cnt) || !nnum(slotPeek(s, C.angle), ang) || !nnum(slotPeek(s, C.num), num) || !nnum(slotPeek(s, C.suction), suc) || !nnum(slotPeek(s, C.suction2), suc2)) return false;
+    if (!nnum(slotPeek(s, C.grav), gr) || !nnum(slotPeek(s, C.velx), vx) || !nnum(slotPeek(s, C.inWater), inw) || !nnum(slotPeek(s, C.top), top) || !nnum(slotPeek(s, C.randEnd), fin) || !nnum(slotPeek(s, C.flash), fl) || !nnum(slotPeek(s, C.flashN), fln) || !nnum(slotPeek(s, C.vel), ve)) return false;
+    if (!verdad(par) && ncmp(sig, 1) == 0) return false;
+    auto S = [&](double dx, double dy) { return suelo(s, (double)s->x + dx, (double)s->y + dy); };
+    auto cerca = [&](double r) { Ctx c{s, s}; Value a[6] = {Value((double)s->x), Value((double)s->y), Value(r), Value(7.0), Value(1.0), Value(1.0)}; return choque(*G, c, a, 6).num() > 0.5; };
+    if (!verdad(kabe) && (S(-5, -5) || S(5, -5) || S(-5, 5) || S(5, 5))) return false;   // sale metida en una pared: la saca el original
+    if (cerca(4)) return false;   // la recoge el jugador: cuenta, sonido y borrado por el original
+    auto W = [&](int c) { return varRef(guestOf(s), c); }; auto B = [&](int v, double x) { G->setBuiltin(v, s, -1, Value(x)); };
+    B(BV_DEPTH, 400);
+    if (ncmp(on, 1) == 0) npon(W(C.imgsp2), s->image_speed);   // theworld()
+    if (verdad(par)) { s->image_speed = 0; return true; }
+    auto suena = [&]() {   // solo si se ve entera en pantalla
+        double l, t, r, b; G->bbox(s, l, t, r, b); if (ncmp(l, cx) <= 0 || ncmp(r, cx + 640) >= 0 || ncmp(t, cy) <= 0 || ncmp(b, cy + 360) >= 0) return;
+        std::vector<Instance*> v; targets(5, v); for (Instance* i : v) npon(varRef(guestOf(i), C.audio), 1);
+    };
+    double bound = 0; cnt += 1 * lento; npon(W(C.count), cnt); B(BV_ANGLE, ang); B(BV_IMAGE_INDEX, num);
+    if (!verdad(suc)) {
+        gr += QD(0x3fb3333333333333ull) * lento; if (ncmp(gr, 6) > 0) gr = 6;
+        B(BV_X, (double)s->x + vx * lento);
+        const double d = ncmp(vx, 0) < 0 ? -5 : 5; if (S(d, 1) || S(d, -1) || S(d, 0)) { vx = 0 - vx; suena(); }
+        B(BV_Y, (double)s->y + gr * lento);
+        if (ncmp(gr, 0) <= 0 && (S(0, -5) || S(1, -5) || S(-1, -5))) { gr = 0 - gr; suena(); }
+        if (ncmp(gr, 0) > 0 && (S(0, 5) || S(1, 5) || S(-1, 5))) {
+            for (int n = 0; n < 12; n++) if (S(0, 5) || S(1, 5) || S(-1, 5)) B(BV_Y, (double)s->y - 1);
+            gr = (0 - gr) * 0.8; if (ncmp(gr, -1.2) > 0) gr = -1.2; if (ncmp(gr, -3) < 0) gr = -3; suena();
+            bound = 1; vx *= 0.8; double a = 0, b = 0;
+            for (int n = 0; n < 10; n++) { if (!S(5, n) && !S(6, n)) a += 1; if (!S(-5, n) && !S(-6, n)) b += 1; }   // rueda hacia el lado con menos suelo
+            vx += (a - b) * 0.2;
+        }
+        if (ncmp(vx, 1.75) > 0) vx = 1.75; if (ncmp(vx, -1.75) < 0) vx = -1.75;
+        if (ncmp(vx, 0.3) < 0 && ncmp(vx, 0) >= 0) vx = 0.3; if (ncmp(vx, -0.3) > 0 && ncmp(vx, 0) < 0) vx = -0.3;
+        const double giro = verdad(inw) ? 0.5 : 2; if (ncmp(vx, 0) < 0) ang -= giro; if (ncmp(vx, 0) >= 0) ang += giro; npon(W(C.angle), ang);
+        if (ncmp(gr, 0) < 0) top = 1; if (ncmp(gr, 0) > 0 && verdad(top)) { top = 0; bound = 1; } npon(W(C.top), top);
+        if (ncmp(cnt, 200 + fin) > 0) npon(W(C.flash), fl = 1); if (verdad(fl)) npon(W(C.flashN), fln + 1);
+        if (ncmp(cnt, 300 + fin) > 0) G->destroyInstance(s);
+    }
+    npon(W(C.bound), bound);
+    if (!verdad(suc2)) {
+        if (!verdad(suc) && ncmp(cnt, 20) > 0 && cerca(96)) npon(W(C.suction), suc = 1);
+        if (verdad(suc)) {   // va hacia el jugador
+            const double rad = QD(0x3f91df46a2529d3aull), a = std::atan2((double)s->x - j->x, (double)s->y - ((double)j->y - 32)) * QD(0x404ca99461d4e4d2ull);
+            if (ncmp(ve, 10) < 0) npon(W(C.vel), ve += 0.5);
+            B(BV_X, (double)s->x + std::sin((a + 180) * rad) * ve * lento); B(BV_Y, (double)s->y + std::cos((a + 180) * rad) * ve * lento);
+        }
+    }
+    inw = 0;
+    for (int o : {398, 404}) if (primero(o) && verdad(puntoEnObjeto(*G, s, o, s->x, s->y, true, verdad(nm)))) { vx *= 0.9; if (ncmp(gr, 1) > 0) gr = 1; inw = 1; gAguaN++; }
+    npon(W(C.inWater), inw); npon(W(C.velx), vx); npon(W(C.grav), gr); return true;
+}
 static bool nativo(int fn, Instance* s) {
     static std::vector<signed char> cual;
     if (cual.empty()) {
-        static const char* n[4] = {"gml_Object_mp_get_ob_Step_0", "gml_Object_mp_get_ob_Draw_0", "gml_Object_player_bullet_effect_Step_0", "gml_Object_player_bullet_effect_Draw_0"};
+        static const char* n[kNat] = {"gml_Object_mp_get_ob_Step_0", "gml_Object_mp_get_ob_Draw_0", "gml_Object_player_bullet_effect_Step_0", "gml_Object_player_bullet_effect_Draw_0", "gml_Object_rain_ob_Step_0", "gml_Object_juel_Step_0"};
         static const std::pair<int, const char*> casillas[] = {{0x4af, "pauseon"}, {0x4a7, "pause"}, {0x4fe, "resume"}, {0x2af, "imgsp"}, {0x544, "second_jump_mode"}, {0x40e, "move_speed"}, {0x178, "dir"}, {0x5c9, "slow_speed"}, {0x47d, "outframe"},
             {0x47c, "outacceleration"}, {0x184, "dis_x"}, {0x185, "dis_y"}, {0x34e, "knock_back"}, {0x277, "homing"}, {0x748, "x_array"}, {0x773, "y_array"}, {0x556, "set_index"}, {0x613, "steam_china"}, {0x479, "out_dir"}};
         bool ok = true; for (auto& q : casillas) ok = ok && gVarName[q.first] == q.second;   // las tablas del juego son las esperadas
-        cual.assign(XL_N, -1); if (ok) for (int k = 0; k < XL_N; k++) for (int m = 0; m < 4; m++) if (!strcmp(XL_NAME[k], n[m])) cual[k] = (signed char)m;
-        logf("[atajos] destellos y chispas nativos: %s%c", ok ? "listos" : "tablas distintas, se queda el original", 10);
+        cual.assign(XL_N, -1); if (ok) for (int k = 0; k < XL_N; k++) for (int m = 0; m < (cas().ok ? kNat : 4); m++) if (!strcmp(XL_NAME[k], n[m])) cual[k] = (signed char)m;
+        logf("[atajos] destellos, chispas, lluvia y gemas nativos: %s%c", ok ? "listos" : "tablas distintas, se queda el original", 10);
     }
     const int m = cual[fn]; if (m < 0 || !s) return false;
-    const bool r = m == 0 ? pasoDestello(s) : m == 1 ? dibujaDestello(s) : m == 2 ? pasoChispa(s) : dibujaChispa(s);
+    const bool r = m == 0 ? pasoDestello(s) : m == 1 ? dibujaDestello(s) : m == 2 ? pasoChispa(s) : m == 3 ? dibujaChispa(s) : m == 4 ? pasoLluvia(s) : pasoGema(s);
     (r ? gNatN : gNatOrig)[m]++; return r;
 }
 static double gPeorUs = 0; static int gPeorFn = -1;
@@ -855,6 +1011,7 @@ bool yycInit(Game& g, std::string& err) {
     if (const char* r = getenv("VS_COLC")) gColC = atoi(r);
     if (const char* r = getenv("VS_FILTROC")) gFiltroC = atoi(r) != 0;
     if (const char* r = getenv("VS_NATIVOS")) gNativos = atoi(r) != 0;
+    if (const char* r = getenv("VS_SUELO")) gSuelo = atoi(r);
     if (const char* r = getenv("VS_DIRECTA")) gDirecta = atoi(r) != 0;
     if (getenv("YYC_PERF")) { gYycPerf = true; gYycLentoUs = atof(getenv("YYC_PERF")); }   // YYC_PERF=2 (o save/yycperfil con un 2): tambien cada funcion integrada (cuesta mucho en la Vita)
     gVtable = galloc(64); for (int k = 0; k < 8; k++) ST32(gVtable + 4 * k, 0x03ff8100u + 4 * k);
@@ -926,7 +1083,8 @@ void yycReport() {
     for (auto& [n, e] : gDrawPuro) logf("[drawpuro] %-40s llamadas %6d cambian el estado %6d\n", n.c_str(), e.first, e.second);
     { std::vector<std::pair<int, std::string>> v; for (auto& [k, n] : gCuenta) v.push_back({n, k}); std::sort(v.rbegin(), v.rend()); for (size_t k = 0; k < v.size() && k < 2000; k++) logf("[cuenta] %6d %s\n", v[k].first, v[k].second.c_str()); }
 #endif
-    if (gNativos) logf("[atajos] nativos (originales): destello paso %ld (%ld) dibujo %ld (%ld), chispa paso %ld (%ld) dibujo %ld (%ld)\n", gNatN[0], gNatOrig[0], gNatN[1], gNatOrig[1], gNatN[2], gNatOrig[2], gNatN[3], gNatOrig[3]);
+    if (gNativos) logf("[atajos] nativos (originales): destello paso %ld (%ld) dibujo %ld (%ld), chispa paso %ld (%ld) dibujo %ld (%ld), lluvia %ld (%ld), gema %ld (%ld)\n", gNatN[0], gNatOrig[0], gNatN[1], gNatOrig[1], gNatN[2], gNatOrig[2], gNatN[3], gNatOrig[3], gNatN[4], gNatOrig[4], gNatN[5], gNatOrig[5]);
+    logf("[atajos] suelo: %ld en C++, %ld por el original, %ld distintas; %ld gotas o gemas en el agua\n", gSueloN, gSueloOrig, gSueloMal, gAguaN);
     if (xl_rapidas == 2) logf("[atajos] %u llamadas comprobadas, %u por el atajo\n", xl_rap_n[0], xl_rap_n[1]);
     if (gColC == 2) logf("[atajos] collision_c/l/r/p: %ld comprobadas, %ld distintas; %ld vueltas quitadas a los cuchillos\n", gColCN, gColCMal, gFiltroQuitados);
     if (gSalto == 2) logf("[salto] %ld vueltas saltadas y comprobadas, %ld distintas\n", gSaltoN, gSaltoMal);
