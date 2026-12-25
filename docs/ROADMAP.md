@@ -25,7 +25,7 @@ Las medidas son a 444 MHz de CPU y 222 MHz de GPU, salvo el recorrido del 25-12 
 | 4 · Partida completa y estabilidad | ⬜ | Partida entera y 60 minutos seguidos |
 | 5 · Publicación | 🟡 | Decidir atajos y trucos; hacer público el repositorio |
 
-Abierto: lentitud en algunas batallas, 🔶 reproducida en stage00 (combate grabado, `work/juego/botones_5.txt`). El pico era de los cuchillos: de 38 a 46 pasos/s con el filtro del 24-12, a 51 con los destellos y chispas en C++, y a **58 o más con el suelo, la lluvia y las gemas** (versión 94, tres pasadas). En el pico aún se dibujan menos imágenes (42 a 55 por segundo durante un segundo). Jefes, con el combate real del juego: ver 1.12. Falta comprobarlo en otras salas. Sin probar: venta de gemas a Nitori, «Modo dios» e «Ir a sala» desde TRUCOS.
+Abierto: lentitud en algunas batallas, 🔶 reproducida en stage00 (combate grabado, `work/juego/botones_5.txt`). El pico era de los cuchillos: de 38 a 46 pasos/s con el filtro del 24-12, a 51 con los destellos y chispas en C++, y a **58 o más con el suelo, la lluvia y las gemas** (versión 94, tres pasadas). En el pico aún se dibujan menos imágenes (42 a 55 por segundo durante un segundo). Jefes, con el combate real del juego: ver 1.12. Falta comprobarlo en otras salas. TRUCOS en PC (25-12): «Modo dios» se activa; «Ir a sala» ofrecía también las salas de arranque, título y carga (14); ahora solo stage00 a stage06, y el viaje a stage01 funciona, con Sakuya apareciendo en el borde izquierdo. 🟡 sin ver en la Vita. Sin probar: venta de gemas a Nitori.
 
 ## Qué falta
 

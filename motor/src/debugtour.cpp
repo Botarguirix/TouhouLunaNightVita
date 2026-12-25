@@ -61,7 +61,8 @@ int gStressCount = 0, gStressAt = -1, gStressNext = 0; Stats gStressSt; uint32_t
 
 bool isMenuRoom(const std::string& n) {
     if (gMomoDraw) {   // Momodora: menus, intro, creditos y salas de prueba o descartadas
-        static const char* mm[] = {"rmInit", "rmMenu", "rmIntro", "rmCellsTest", "rmDev01", "rmDev02"};
+        static const char* mm[] = {"rmInit", "rmMenu", "rmIntro", "rmCellsTest", "rmDev01", "rmDev02",
+            "on", "opening", "title", "load", "gameover", "tobecontinued", "ending"};   // las de Luna Nights que no son niveles
         for (const char* m : mm) if (n == m) return true;
         return n.compare(0, 6, "rmTest") == 0 || n.compare(0, 11, "rmStaffRoll") == 0 || n.find("_OLD") != std::string::npos
             || (n.size() > 3 && n.compare(n.size() - 3, 3, "Old") == 0) || n.find("Debug") != std::string::npos;
