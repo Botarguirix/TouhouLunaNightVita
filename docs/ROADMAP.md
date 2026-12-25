@@ -1,6 +1,6 @@
 # Touhou Luna Nights PS Vita · ROADMAP
 
-Actualizado: 24-12-2026. Última build en la .75: 24-12 (release v0.4.0). Última medida del recorrido de 156 puntos: 21-12, **anterior a los atajos del 23-12**. Jefes: 24-12, en la .79 (versiones 95 y 96).
+Actualizado: 25-12-2026. Última build en la .75: 24-12 (release v0.4.0). Última medida del recorrido de 156 puntos: 21-12, **anterior a los atajos del 23-12**. Jefes: 25-12, en la .79 (versión 97).
 Cómo funciona: [PUENTE_YYC.md](../PUENTE_YYC.md) · Viabilidad: [VIABILIDAD_LUNA_NIGHTS.md](../VIABILIDAD_LUNA_NIGHTS.md) · Reglas y lecciones comunes: `D:\Proyectos\_VitaComun` (01 arranque, 05 rendimiento, 09 errores, 12 Momodora).
 
 **Leyenda:** ✅ visto en la Vita · 🟡 hecho sin verificar en la Vita · 🔶 en curso · ⬜ sin empezar · ⏸️ aparcado · ⚠️ estimación o hipótesis.
@@ -21,7 +21,7 @@ Todas las medidas son a 444 MHz de CPU y 222 MHz de GPU.
 | 0 · Viabilidad | ✅ | – |
 | 1 · Primer escenario en la Vita | 🔶 | Vencer al primer jefe en partida real, parada del tiempo en la consola, oír la música |
 | 2 · Todo el juego en PC | 🔶 | Eventos raros y funciones que falten |
-| 3 · Todo el juego en la Vita | ⬜ | Repetir el recorrido con los atajos nuevos; segunda fase de Reimu a 60 |
+| 3 · Todo el juego en la Vita | 🔶 | Repetir el recorrido con los atajos nuevos |
 | 4 · Partida completa y estabilidad | ⬜ | Partida entera y 60 minutos seguidos |
 | 5 · Publicación | 🟡 | Decidir atajos y trucos; hacer público el repositorio |
 
@@ -106,7 +106,7 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 | 1.17 | Parón de unos 470 ms, todo en el dibujo, sin cargar texturas ni compilar shaders | ⬜ | Visto dos veces en 5 recorridos (instalaciones 36 a 40): stage02 6800,991 (37) y stage06 2000,671 (40). Causa desconocida; falta descartar que lo provoquen las consultas del agente de pruebas cada 55 s |
 | 1.18 | Fondo de stage06: `stage06_back_line2` y `stage06_back_line` (30 y 30 objetos) | ✅ | `draw_line` directo (49 → 52) y **recorte**: se dibuja uno de cada dos haces de `stage06_back_line2` (1080 → 540 líneas; `gRecorte` en `yyc.cpp`, `VS_RECORTE=0` o `save/sinrapidas` lo apagan). Instalación 44: 17 de 17 a 60, lógica 7,2 + dibujo 8,9 ms (margen justo: ~16 ms de 16,7). En PC solo cambian las 15 piezas del fondo no dibujadas; ningún otro objeto |
 | 1.19 | Pasos de lógica sueltos de 29 a 52 ms (instalaciones 39 y 40) | ✅ | No son del juego: los cuatro caen en el fotograma siguiente al salto del recorrido a otro punto |
-| 1.12 | Jefes: PC y luego Vita | 🔶 | **La medida del 21-12 (57-60) no valía:** creaba al jefe junto a Sakuya, lejos de su arena o en otro escenario, y apenas había combate. Desde el 24-12, `bossrush.txt` con `eventos` lleva a Sakuya a la entrada y el evento del juego empieza la pelea. Vita .79, 20 s por jefe con botones al azar, una pasada. A 60: Meiling, Marisa, Patchouli, Remilia, Cirno. Con la niebla en C++ (versión 96): Nitori 60 (peor segundo 57; antes 52) y Flandre 60 (peor 58; antes 55 y 39). Reimu 1: 60 de media, solo medida con perfilador. **Reimu 2: 59, peor segundo 49.** 0 avisos, 0 cierres. Coste en todas: marcador `gauge_Draw_0` ~1,3 ms. La prueba no arranca a Reimu 1 justo después de Flandre |
+| 1.12 | Jefes: PC y luego Vita | 🔶 | **La medida del 21-12 (57-60) no valía:** creaba al jefe junto a Sakuya, lejos de su arena o en otro escenario, y apenas había combate. Desde el 24-12, `bossrush.txt` con `eventos` lleva a Sakuya a la entrada y el evento del juego empieza la pelea. Vita .79, 20 s por jefe con botones al azar, una pasada. A 60: Meiling, Marisa, Patchouli, Remilia, Cirno. Con la niebla en C++ (versión 96): Nitori 60 (peor segundo 57; antes 52) y Flandre 60 (peor 58; antes 55 y 39). Reimu 1: 60 de media, solo medida con perfilador. **Reimu 2: 59, peor segundo 49.** 0 avisos, 0 cierres. Coste en todas: marcador `gauge_Draw_0` ~1,3 ms. La prueba no arranca a Reimu 1 justo después de Flandre **25-12, versión 97, los nueve seguidos, una pasada: todos a 60, peor segundo 59 (Flandre, que baja a 49 imágenes dibujadas); Reimu 2 pasa de 59 (peor 49) a 60 (peor 60).** Falta: jugarlos a mano hasta el final. |
 | 1.20 | Teclas al azar en las pruebas | ✅ | No marcaban `vk_anykey`, y `input_task` solo lee las teclas si hay alguna pulsada: Sakuya no hacía nada en ninguna medida. Corregido; con mando (la Vita) también pulsan los botones. El recorrido de 156 puntos aguanta en PC con Sakuya activa (0 avisos). Nueva referencia: huellas `e9894a6aab`, imágenes `6c9eae5288` |
 | 1.21 | El recorrido deja a Sakuya sin caminar | 🟡 | Causa: `input_task.ignore_A` se queda en 1, porque el recorrido quita los diálogos y el juego solo lo libera cuando un diálogo termina por sí mismo. Arreglo solo de la prueba (22-12): el diálogo se cierra con su Destroy, y al acabar la pausa del punto, si no hay diálogo, `ignore_A` = 0. En stage00 el 1.er punto ya anda (x 1040 → 1926); en los puntos de la misma sala tras teletransportar sigue quieta y no se la ve (y fija, sin gravedad): falta ver si esos puntos son solo de cámara. Las medidas de 47-54 son con Sakuya quieta |
 
@@ -116,7 +116,7 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 - ⬜ Todos los jefes, funciones que falten y eventos raros, con 0 avisos.
 - ✅ Guardar y cargar: **visto en la consola** (22-12, instalaciones 56-57): la partida grabada (`tools/pruebas_guardado`) guarda en el teléfono verde; `game0.sav` idéntico byte a byte al del PC; la carga deja a Sakuya en el teléfono a 60 FPS. Controles: se reasignan y se guardan (PC). Falta ver en la consola los botones físicos (cruz/cuadrado).
 
-### Fase 3 · Todo el juego en la Vita ⬜
+### Fase 3 · Todo el juego en la Vita 🔶
 
 - Los 156 puntos y los jefes, con clasificación: ✅ ≥ 58 pasos/s · 🟡 dibujo a 30 con la lógica a 60 · ❌ por debajo.
 - En cada ❌: atajo del evento más pesado y después recortes.
@@ -154,7 +154,7 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 ## Próximos pasos
 
 1. Usuario: jugar de partida nueva al primer jefe y decir sala o enemigo donde vaya lento.
-2. Vita: Reimu 2 (`NSenemy_0_1b_Draw_0`, jugador) y repetir el recorrido.
+2. Vita: repetir el recorrido de 156 puntos con los atajos nuevos.
 3. Probar la venta de gemas, «Modo dios» e «Ir a sala».
 4. Probar el convertidor en un PC sin las herramientas instaladas.
 5. El parón suelto de 470 ms (1.17).
@@ -220,3 +220,4 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 24-12 | Destellos del roce (`mp_get_ob`) y chispas de los cuchillos (`player_bullet_effect`) en C++, sin recortar nada (`gNativos` en yyc.cpp; se apaga con `save/sinnativos`, `save/sinrapidas` o `VS_NATIVOS=0`). PC: tres partidas de 2500 fotogramas (una sin invencibilidad, dos con pausa y tiempo parado) con todas las variables e imágenes idénticas. Vita .79, mismo guion de combate, una pasada: en el pico, de 46 a 51 pasos/s y lógica de 15,9 a 14,3 ms. Con perfilador, cada destello cuesta unas 5 veces menos y cada chispa unas 4 (80 chispas: de 2,8 a 0,7 ms). Queda en el pico: cuchillos ~5 ms, jugador ~3, `NSenemy_0_02` ~2,7, gemas (`juel`) ~2, lluvia ~1,3. | ✅ Vita |
 | 24-12 | Suelo (`gml_Script_TestCollision`, lo usan también jugador y enemigos), lluvia (`rain_ob`) y gemas (`juel`) en C++, sin recortar nada (`gSuelo` y `gNativos` en yyc.cpp; se apagan con `save/sinnativos`, `save/sinrapidas` o `VS_SUELO=0` y `VS_NATIVOS=0`). PC: idéntico (todas las variables e imágenes) en dos partidas de 2500 fotogramas, dos de 1600 y tres sitios con agua, estos con gotas y gemas forzadas; las 31 formas de suelo, comparadas 278.216 veces con el script original sin diferencias. Vita (versión 94, combate 5, seis pasadas alternadas, sin contar el segundo de la captura): peor segundo 58 pasos/s con los atajos y 40 a 46 con `sinnativos`, que apaga también destellos y chispas; lógica en el pico 8,7 a 10,5 ms frente a 15,2 a 17,9 | ✅ PC, ✅ Vita en ese combate |
 | 24-12 | Prueba de jefes con el combate real (nueve, con Flandre) y niebla de la arena de Nitori y Flandre (`boss_cloud_point`, unos 230 trozos) en C++; los trozos fuera de la pantalla no se envían a dibujar (`gNativos`; se apaga con `save/sinnativos`, `save/sinrapidas` o `VS_NATIVOS=0`). PC: idéntico (todas las variables e imágenes) en cuatro partidas de 3600 fotogramas, dos con el tiempo parado. Vita .79, una pasada por versión (95 y 96): Flandre de 55 a 60 pasos/s de media, peor segundo de 39 a 58 y fotogramas sin dibujar del 31 al 11 %; Nitori, peor segundo de 52 a 57 y del 16 al 5 % | ✅ Vita |
+| 25-12 | Guiones comunes de casi todo el juego (`pause_code`, `theworld`, `slow_motion`, `frameout`, `dir360`, `homing360`, `mp_sweeper`), humo del suelo (`tracing_smoke`) y bloques de la segunda fase de Reimu (`NSenemy_0_1b`) en C++, sin recortar nada (`xl_guion` en yyc.cpp, enganchado por `rapidas.py`; se apaga con `save/sinnativos`, `save/sinrapidas`, `VS_NATIVOS=0` o `VS_GUIONES=0`). PC: idéntico (todas las variables e imágenes) con los nueve jefes, con y sin tiempo parado, partidas de 3000 a 4200 fotogramas. Vita .79, versión 97, una pasada, 20 s por jefe: los nueve a 60, peor segundo 59, 0 avisos | ✅ Vita |
