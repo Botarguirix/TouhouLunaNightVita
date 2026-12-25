@@ -25,13 +25,13 @@ Todas las medidas son a 444 MHz de CPU y 222 MHz de GPU.
 | 4 · Partida completa y estabilidad | ⬜ | Partida entera y 60 minutos seguidos |
 | 5 · Publicación | 🟡 | Decidir atajos y trucos; hacer público el repositorio |
 
-Abierto: lentitud en algunas batallas, 🔶 reproducida en stage00 (combate grabado, `work/juego/botones_5.txt`). El pico era de los cuchillos: de 38 a 46 pasos/s con el filtro del 24-12. **Aún no llega a 60** (46 a 58 en ese combate). Sin probar: venta de gemas a Nitori, «Modo dios» e «Ir a sala» desde TRUCOS.
+Abierto: lentitud en algunas batallas, 🔶 reproducida en stage00 (combate grabado, `work/juego/botones_5.txt`). El pico era de los cuchillos: de 38 a 46 pasos/s con el filtro del 24-12, y a 51 con los destellos y chispas en C++. **Aún no llega a 60** (51 a 56 en ese combate). Sin probar: venta de gemas a Nitori, «Modo dios» e «Ir a sala» desde TRUCOS.
 
 ## Qué falta
 
 | Lo puede hacer la IA | Solo el usuario | Abierto |
 |---|---|---|
-| Abaratar jugador, lluvia y chispas (1.5) y, si no basta, recortes (1.6) | Avisar cuando la .75 esté libre | Por qué el modo invencible dejó morir a Sakuya una vez (instalación 21) |
+| Abaratar cuchillos, jugador, gemas y lluvia (1.5) y, si no basta, recortes (1.6) | Avisar cuando la .75 esté libre | Por qué el modo invencible dejó morir a Sakuya una vez (instalación 21) |
 | Enemigos caros de stage02 (1.14) | Oír la música | Qué shaders y siluetas se notan al faltar |
 | Efectos que faltan, parada del tiempo y jefes, primero en PC | Jugar y avisar en lista numerada | Coste con jefes y combate real |
 | Repetir el recorrido en la Vita con consola reservada | Subir relojes, si quiere (más calor y desgaste) | |
@@ -217,3 +217,4 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 23-12 | Verificado en la .75: MODS con SELECT + L + R, logros en la pausa con imágenes de Steam (44 iconos), marco y fuente Jersey 15 (15 fuentes OFL elegibles). Explosiones con 4 enemigos: 60 fps normales y apagadas. Release v0.3.0 | ✅ Vita |
 | 24-12 | Convertidor de doble clic y release v0.4.0; VPK convertido instalado y arrancado en la .75; reinstalado después el de icono propio | ✅ Vita |
 | 24-12 | Cuchillos en combate: cada uno recorría la lista de todo lo que tocaba, incluidas sus ~80 chispas, solo para buscar enemigos por el nombre. Ahora la lista solo lleva enemigos (`gFiltroC` en yyc.cpp; se apaga con `save/sinfiltroc`, `save/sinrapidas` o `VS_FILTROC=0`). PC: 2500 fotogramas con huella idéntica y 11368 consultas, 0 distintas. Vita .79, mismo combate: en el pico, de 38 a 46 pasos/s y lógica de 20,7 a 15,9 ms (con perfilador, los cuchillos de 16,0 a 5,2 ms por fotograma). Falta: destellos del graze `mp_get_ob` (~4 ms), chispas `player_bullet_effect` (~2,7), gemas `juel` (2-3), jugador (~3). Solo está hecho para `player_bullet`: otras armas tienen un bucle parecido | ✅ Vita (parcial) |
+| 24-12 | Destellos del roce (`mp_get_ob`) y chispas de los cuchillos (`player_bullet_effect`) en C++, sin recortar nada (`gNativos` en yyc.cpp; se apaga con `save/sinnativos`, `save/sinrapidas` o `VS_NATIVOS=0`). PC: tres partidas de 2500 fotogramas (una sin invencibilidad, dos con pausa y tiempo parado) con todas las variables e imágenes idénticas. Vita .79, mismo guion de combate, una pasada: en el pico, de 46 a 51 pasos/s y lógica de 15,9 a 14,3 ms. Con perfilador, cada destello cuesta unas 5 veces menos y cada chispa unas 4 (80 chispas: de 2,8 a 0,7 ms). Queda en el pico: cuchillos ~5 ms, jugador ~3, `NSenemy_0_02` ~2,7, gemas (`juel`) ~2, lluvia ~1,3. | ✅ Vita |

@@ -684,6 +684,118 @@ static uint64_t hashTodo() {
 }
 static std::map<std::string, std::pair<int, int>> gDrawPuro;   // nombre -> (llamadas, cambios)
 #endif
+// Destellos del roce (mp_get_ob) y chispas de los cuchillos (player_bullet_effect) en C++: en una pelea hay ~16 y ~85 a la vez y su
+// codigo traducido costaba hasta 8 ms por fotograma en la Vita. Mismos pasos y mismo orden de cuentas que el original. Lo que no es
+// el caso corriente (reanudar tras la pausa, destello que toca al jugador, tipos raros) devuelve false ANTES de escribir nada y
+// lo hace el original. gNativos = false (VS_NATIVOS=0, save/sinnativos): todo por el original.
+bool gNativos = true; static long gNatN[4] = {0}, gNatOrig[4] = {0};
+static inline int ncmp(double a, double b) { const double d = a - b; return std::fabs(d) <= 1e-5 ? 0 : d < 0 ? -1 : 1; }   // como XI_Ed46ca0
+static inline bool nnum(uint32_t p, double& v) { if (!p || rkind(p) != K_REAL) return false; v = QD(LD64(p)); return true; }
+static inline void npon(uint32_t p, double v) { const uint32_t k = rkind(p); if (k == K_STRING || k == K_ARRAY) rfree(p); rraw(p, v); }
+static int nPausa(Instance* s) {   // pause_code(): 1 = en pausa (hecho aqui, el evento acaba), 0 = sigue, -1 = que lo haga el original (al reanudar)
+    Instance* t = primero(2); double on, p, r; if (!t || !nnum(slotPeek(t, 0x4af), on) || !nnum(slotPeek(t, 0x4a7), p) || !nnum(slotPeek(t, 0x4fe), r)) return -1;
+    if (p > 0.5) { if (ncmp(on, 1) == 0) npon(varRef(guestOf(s), 0x2af), s->image_speed); s->image_speed = 0; return 1; }
+    return ncmp(on, 1) == 0 || ncmp(r, 1) == 0 ? -1 : 0;
+}
+static double dir360(double a) {
+    if (ncmp(a, 0) >= 0 && ncmp(a, 360) <= 0) return a;
+    for (double k = 0; ncmp(k, std::nearbyint(std::fabs(a) / 360.0) + 1) < 0; k += 1) { if (ncmp(a, 360) > 0) a -= 360; if (ncmp(a, 0) < 0) a += 360; }
+    return a;
+}
+static double homing360(double a, double t, double n) {   // gira "a" hacia "t" como mucho n grados, de uno en uno
+    const double p = ncmp(n, 1) < 0 ? n : 1; a = dir360(a); t = dir360(t);
+    for (double k = 0; ncmp(k, n) < 0; k += 1) {
+        if (ncmp(a, 0) < 0) a += 360; if (ncmp(a, 360) > 0) a -= 360;
+        if (ncmp(t, 0) < 0) t += 360; if (ncmp(t, 360) > 0) t -= 360;
+        double c = a - t; const double b = t - a; if (ncmp(b, 0) > 0 && ncmp(b, 360) <= 0) c = 360 - b;
+        if (ncmp(c, 180) < 0 && ncmp(c, 0) > 0) { a -= p; c = 0; }
+        if (ncmp(c, 180) >= 0) { a += p; c = 0; }
+        if (ncmp(t, a - 0.5) >= 0 && ncmp(t, a + 0.5) <= 0) break;
+    }
+    return a;
+}
+static uint32_t nfila(uint32_t p, uint32_t& n) {   // datos de la primera fila; 0 si no es un array corriente de numeros
+    n = 0; if (!p) return 0; const uint32_t a = LD32(p); if (rkind(p) != K_ARRAY || !a || LD32(a + 16) != 1) return 0;
+    const uint32_t f = LD32(a + 4), d = LD32(f + 4); n = LD32(f); if (!n || !d) return 0;
+    for (uint32_t k = 0; k < n; k++) if (rkind(d + 16 * k) != K_REAL) return 0;
+    return d;
+}
+static void desplaza(uint32_t p, double v) {   // array_shift(p, 0, 5); p[0] = v
+    uint32_t n; nfila(p, n); for (int k = (int)std::min(n, 5u); k > 0; k--) { const uint32_t d = arrLval(p, k), o = arrLval(p, k - 1); rraw(d, QD(LD64(o))); }
+    rraw(arrLval(p, 0), v);
+}
+static bool pasoDestello(Instance* s) {   // gml_Object_mp_get_ob_Step_0
+    if (const int q = nPausa(s)) return q > 0;
+    static BuiltinFn choque = builtinRegistry()["collision_circle"]; static const int fFuera = gFnByName.count("gml_Script_frameout") ? gFnByName["gml_Script_frameout"] : -1;
+    Instance* j = primero(7); double fuera, golpe, vel, acel, dir, hom, cero, tx, ty, giro = 0; uint32_t n;
+    if (!j || !choque || fFuera < 0 || !nnum(slotPeek(s, 0x47d), fuera) || !nnum(slotPeek(j, 0x34e), golpe) || !nnum(0x117cba8u, cero) || cero != 0) return false;
+    if (!nnum(slotPeek(s, 0x40e), vel) || !nnum(slotPeek(s, 0x47c), acel) || !nnum(slotPeek(s, 0x178), dir) || !nnum(slotPeek(s, 0x277), hom)) return false;
+    if (!nfila(slotPeek(s, 0x748), n) || !nfila(slotPeek(s, 0x773), n)) return false;
+    const double rad = QD(0x3f91df46a2529d3aull); const bool huye = fuera > 0.5, sale = huye || golpe > 0.5;   // al recibir un golpe los destellos se van de la pantalla
+    if (huye) {
+        Instance* m = primero(218); double cx, cy; if (!m || !nnum(slotPeek(m, 0x772), cx) || !nnum(slotPeek(m, 0x795), cy) || !nnum(slotPeek(s, 0x479), giro)) return false;
+        acel += 0.2; tx = cx + 320 + std::sin(rad * giro) * 1280; ty = cy + 180 + std::cos(rad * giro) * 1280;
+    } else { tx = j->x; ty = j->y; }
+    dir = homing360(dir, std::atan2(tx - s->x, ty - s->y) * QD(0x404ca99461d4e4d2ull), hom);
+    const double px = (float)(std::sin(rad * dir) * (vel + acel) + s->x), py = (float)(std::cos(rad * dir) * (vel + acel) + s->y);   // x, y son float en el motor
+    if (!sale) {
+        Ctx cx{s, s}; Value a[6] = {Value(px), Value(py), Value(16.0), Value(7.0), Value(cero), Value(1.0)};
+        if (choque(*G, cx, a, 6).num() > 0.5) return false;   // lo recoge el jugador: puntos, sonido y borrado por el original
+    }
+    auto W = [&](uint32_t c) { return varRef(guestOf(s), c); };
+    if (huye) { rraw(W(0x47c), acel); rraw(W(0x479), giro + 3); } else if (sale) rraw(W(0x47d), 1);
+    npon(W(0x184), tx); npon(W(0x185), ty); rraw(W(0x178), dir); if (ncmp(hom, 30) < 0) rraw(W(0x277), hom + 1);
+    G->setBuiltin(BV_X, s, -1, Value(px)); G->setBuiltin(BV_Y, s, -1, Value(py));
+    desplaza(W(0x748), px); desplaza(W(0x773), py);
+    if (sale) {   // if (frameout(...)) instance_destroy(): los dos argumentos son constantes del ejecutable
+        gCtx.push_back({s, s}); const uint32_t res = newSlot(), g = guestOf(s), a[5] = {g, g, res, 2, 0xfd7ea8u}; runFn(fFuera, a, 5); const bool f = rreal(res) > 0.5; rfree(res); gfree(res); gCtx.pop_back();
+        if (f) G->destroyInstance(s);
+    }
+    return true;
+}
+static inline uint32_t rgbi(int r, int g, int b) { return (uint32_t)(r & 255) | (uint32_t)(g & 255) << 8 | (uint32_t)(b & 255) << 16; }
+static bool dibujaDestello(Instance* s) {   // gml_Object_mp_get_ob_Draw_0
+    Instance* const t = s; double col, china; uint32_t nx, ny; if (!LD32(gGlobalBlk + 4) || !nnum(slotPeek(t, 0x556), col) || !nnum(LD32(gGlobalBlk + 4) + 16 * 0x613, china)) return false;
+    const uint32_t x = nfila(slotPeek(t, 0x748), nx), y = nfila(slotPeek(t, 0x773), ny); if (!x || !y || ny < nx) return false;
+    const bool azul = ncmp(col, 0) != 0; const float al = (float)G->drawAlpha; auto V = [](uint32_t d, int k) { return QD(LD64(d + 16 * k)); };
+    for (int k = 0; k + 1 < (int)nx; k++) {
+        if (ncmp(V(x, k + 1), 0) == 0 || ncmp(V(y, k + 1), 0) == 0) continue;
+        const int q = 20 * k; const uint32_t c1 = azul ? rgbi(0xa8 - q, 0xb2 - q, 0xff - q) : rgbi(0xff - q, 0xa8 - q, 0xdf - q), c2 = azul ? rgbi(0x94 - q, 0x9e - q, 0xeb - q) : rgbi(0xeb - q, 0x94 - q, 0xcb - q);
+        gfx::line((float)V(x, k), (float)V(y, k), (float)V(x, k + 1), (float)V(y, k + 1), c1, c2, al, 4);
+    }
+    double sub = (double)(int32_t)cvtt_d(col); if (sub < 0) sub = s->image_index;
+    G->drawSpriteFrame(china > 0.5 ? 0xd0 : 0xcf, sub, (double)(float)s->x, (double)(float)s->y, 1, 1, 0, 0xFFFFFF, G->drawAlpha); return true;
+}
+static bool pasoChispa(Instance* s) {   // gml_Object_player_bullet_effect_Step_0
+    Instance* const t = s; const uint32_t g = LD32(gGlobalBlk + 4); double salto, vel, dir, lento; if (const int q = nPausa(s)) return q > 0; if (!g || !nnum(g + 16 * 0x5c9, lento) || !nnum(slotPeek(t, 0x544), salto) || !nnum(slotPeek(t, 0x40e), vel) || !nnum(slotPeek(t, 0x178), dir)) return false;
+    const double v2 = vel * QD(0x3fee666666666666ull);
+    if (salto > 0.5) G->setBuiltin(BV_Y, s, -1, Value(vel * lento + s->y));
+    else {
+        const double r = (dir + 90) * QD(0x3f91df46a1fae711ull); G->setBuiltin(BV_X, s, -1, Value(std::sin(r) * vel * lento + s->x));
+        G->setBuiltin(BV_Y, s, -1, Value(std::cos(r) * vel * lento + s->y));
+    }
+    rraw(varRef(guestOf(s), 0x40e), v2); if (ncmp(v2, 2.5) < 0 && ncmp(v2, -0.1) > 0) G->destroyInstance(s); return true;
+}
+static bool dibujaChispa(Instance* s) {   // gml_Object_player_bullet_effect_Draw_0: draw_sprite_ext(..., make_colour_rgb(128, 128, 255), (move_speed - 2.5) * 0.1333)
+    Instance* const t = s; double vel; if (!nnum(slotPeek(t, 0x40e), vel)) return false;
+    double sub = (double)(int32_t)cvtt_d(s->image_index); if (sub < 0) sub = s->image_index;
+    G->drawSpriteFrame(s->sprite, sub, (double)(float)s->x, (double)(float)s->y, (double)(float)s->xscale, (double)(float)s->yscale, (double)(float)s->angle, 0xFF8080, (double)(float)((vel - 2.5) * QD(0x3fc1110e453d20f3ull)));
+    return true;
+}
+static bool nativo(int fn, Instance* s) {
+    static std::vector<signed char> cual;
+    if (cual.empty()) {
+        static const char* n[4] = {"gml_Object_mp_get_ob_Step_0", "gml_Object_mp_get_ob_Draw_0", "gml_Object_player_bullet_effect_Step_0", "gml_Object_player_bullet_effect_Draw_0"};
+        static const std::pair<int, const char*> casillas[] = {{0x4af, "pauseon"}, {0x4a7, "pause"}, {0x4fe, "resume"}, {0x2af, "imgsp"}, {0x544, "second_jump_mode"}, {0x40e, "move_speed"}, {0x178, "dir"}, {0x5c9, "slow_speed"}, {0x47d, "outframe"},
+            {0x47c, "outacceleration"}, {0x184, "dis_x"}, {0x185, "dis_y"}, {0x34e, "knock_back"}, {0x277, "homing"}, {0x748, "x_array"}, {0x773, "y_array"}, {0x556, "set_index"}, {0x613, "steam_china"}, {0x479, "out_dir"}};
+        bool ok = true; for (auto& q : casillas) ok = ok && gVarName[q.first] == q.second;   // las tablas del juego son las esperadas
+        cual.assign(XL_N, -1); if (ok) for (int k = 0; k < XL_N; k++) for (int m = 0; m < 4; m++) if (!strcmp(XL_NAME[k], n[m])) cual[k] = (signed char)m;
+        logf("[atajos] destellos y chispas nativos: %s%c", ok ? "listos" : "tablas distintas, se queda el original", 10);
+    }
+    const int m = cual[fn]; if (m < 0 || !s) return false;
+    const bool r = m == 0 ? pasoDestello(s) : m == 1 ? dibujaDestello(s) : m == 2 ? pasoChispa(s) : dibujaChispa(s);
+    (r ? gNatN : gNatOrig)[m]++; return r;
+}
 static double gPeorUs = 0; static int gPeorFn = -1;
 std::string yycPeorEvento(bool limpia) {
     if (gPeorFn < 0) return ""; char b[160]; std::snprintf(b, sizeof b, " | peor evento %s %.1f ms", XL_NAME[gPeorFn] + 4, gPeorUs / 1000); if (limpia) { gPeorUs = 0; gPeorFn = -1; } return b;
@@ -701,6 +813,7 @@ Value yycCall(Game&, int fn, Ctx& x, Value* args, int argc) {
 #endif
     const bool med = gYycPerf && !gDepth; const double t0 = med ? momoNowUs() : 0;
     struct Med { bool on; int fn; double t0; ~Med() { if (!on) return; if (gPerfUs.empty()) { gPerfUs.assign(XL_N, 0); gPerfN.assign(XL_N, 0); } const double dt = momoNowUs() - t0; gPerfUs[fn] += dt; gPerfN[fn]++; if (dt > gPeorUs) { gPeorUs = dt; gPeorFn = fn; } } } med_{med, fn, t0};
+    if (gNativos && !gDepth && nativo(fn, x.self)) return Value();
     gCtx.push_back({x.self, x.other}); Value r;
     uint32_t gs = guestOf(x.self), go = guestOf(x.other ? x.other : x.self);
     if (!strncmp(XL_NAME[fn], "gml_Script_", 11)) {
@@ -741,6 +854,7 @@ bool yycInit(Game& g, std::string& err) {
     if (const char* r = getenv("VS_PUNTOS")) gPuntos = atoi(r);
     if (const char* r = getenv("VS_COLC")) gColC = atoi(r);
     if (const char* r = getenv("VS_FILTROC")) gFiltroC = atoi(r) != 0;
+    if (const char* r = getenv("VS_NATIVOS")) gNativos = atoi(r) != 0;
     if (const char* r = getenv("VS_DIRECTA")) gDirecta = atoi(r) != 0;
     if (getenv("YYC_PERF")) { gYycPerf = true; gYycLentoUs = atof(getenv("YYC_PERF")); }   // YYC_PERF=2 (o save/yycperfil con un 2): tambien cada funcion integrada (cuesta mucho en la Vita)
     gVtable = galloc(64); for (int k = 0; k < 8; k++) ST32(gVtable + 4 * k, 0x03ff8100u + 4 * k);
@@ -812,6 +926,7 @@ void yycReport() {
     for (auto& [n, e] : gDrawPuro) logf("[drawpuro] %-40s llamadas %6d cambian el estado %6d\n", n.c_str(), e.first, e.second);
     { std::vector<std::pair<int, std::string>> v; for (auto& [k, n] : gCuenta) v.push_back({n, k}); std::sort(v.rbegin(), v.rend()); for (size_t k = 0; k < v.size() && k < 2000; k++) logf("[cuenta] %6d %s\n", v[k].first, v[k].second.c_str()); }
 #endif
+    if (gNativos) logf("[atajos] nativos (originales): destello paso %ld (%ld) dibujo %ld (%ld), chispa paso %ld (%ld) dibujo %ld (%ld)\n", gNatN[0], gNatOrig[0], gNatN[1], gNatOrig[1], gNatN[2], gNatOrig[2], gNatN[3], gNatOrig[3]);
     if (xl_rapidas == 2) logf("[atajos] %u llamadas comprobadas, %u por el atajo\n", xl_rap_n[0], xl_rap_n[1]);
     if (gColC == 2) logf("[atajos] collision_c/l/r/p: %ld comprobadas, %ld distintas; %ld vueltas quitadas a los cuchillos\n", gColCN, gColCMal, gFiltroQuitados);
     if (gSalto == 2) logf("[salto] %ld vueltas saltadas y comprobadas, %ld distintas\n", gSaltoN, gSaltoMal);
@@ -833,6 +948,9 @@ uint64_t yycHashGlobales(uint64_t h) {
     return h;
 }
 void yycPerfFrame(int frame) {   // cada 300 fotogramas: los 10 que mas tiempo llevan, en ms por fotograma
+#ifndef __vita__
+    static const bool todo = getenv("VS_HASHTODO"); if (todo && frame >= 0) logf("[todo] %d %016llx\n", frame, (unsigned long long)hashTodo());   // huella de todas las variables, para comparar pasadas
+#endif
     if (!gYycPerf || gPerfUs.empty()) return; ++gPerfFrames; static const int cada = getenv("YYC_PERF_CADA") ? atoi(getenv("YYC_PERF_CADA")) : gYycLentoUs >= 1000 ? (int)gYycLentoUs - 1000 : gYycLentoUs >= 10 ? (int)gYycLentoUs : 300; if (frame < 0 ? gPerfFrames < 30 : gPerfFrames < cada) return;   // YYC_PERF_CADA=20 (PC): ventanas cortas para ver picos   // frame < 0: cerrar ya (fin de un punto del recorrido)
     std::vector<int> o; for (int k = 0; k < XL_N; k++) if (gPerfN[k]) o.push_back(k);
     std::sort(o.begin(), o.end(), [](int a, int b) { return gPerfUs[a] > gPerfUs[b]; });
