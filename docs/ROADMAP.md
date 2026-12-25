@@ -1,6 +1,6 @@
 # Touhou Luna Nights PS Vita · ROADMAP
 
-Actualizado: 25-12-2026. Última build en la .75: 24-12 (release v0.4.0). Última medida del recorrido de 156 puntos: 25-12 (versión 97, **a 500 MHz**; falta a 444). Jefes: 25-12, en la .79 (versión 97).
+Actualizado: 25-12-2026. Última build en la .75: 24-12 (release v0.4.0). Última medida del recorrido de 156 puntos: 25-12 (versión 100, **a 500 MHz**; falta a 444). Jefes: 25-12, en la .79 (versión 97).
 Cómo funciona: [PUENTE_YYC.md](../PUENTE_YYC.md) · Viabilidad: [VIABILIDAD_LUNA_NIGHTS.md](../VIABILIDAD_LUNA_NIGHTS.md) · Reglas y lecciones comunes: `D:\Proyectos\_VitaComun` (01 arranque, 05 rendimiento, 09 errores, 12 Momodora).
 
 **Leyenda:** ✅ visto en la Vita · 🟡 hecho sin verificar en la Vita · 🔶 en curso · ⬜ sin empezar · ⏸️ aparcado · ⚠️ estimación o hipótesis.
@@ -21,7 +21,7 @@ Las medidas son a 444 MHz de CPU y 222 MHz de GPU, salvo el recorrido del 25-12 
 | 0 · Viabilidad | ✅ | – |
 | 1 · Primer escenario en la Vita | 🔶 | Vencer al primer jefe en partida real, parada del tiempo en la consola, oír la música |
 | 2 · Todo el juego en PC | 🔶 | Eventos raros y funciones que falten |
-| 3 · Todo el juego en la Vita | 🔶 | Repetir el recorrido a 444 MHz y mejorar stage05 4880,1727 y stage03 2960,991 |
+| 3 · Todo el juego en la Vita | 🔶 | Repetir el recorrido a 444 MHz en la .79 y ver qué gasta la lógica de stage05 4880,1727 |
 | 4 · Partida completa y estabilidad | ⬜ | Partida entera y 60 minutos seguidos |
 | 5 · Publicación | 🟡 | Decidir atajos y trucos; hacer público el repositorio |
 
@@ -154,7 +154,7 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 ## Próximos pasos
 
 1. Usuario: jugar de partida nueva al primer jefe y decir sala o enemigo donde vaya lento.
-2. Vita: repetir el recorrido de 156 puntos a 444 MHz (`work/recorrido75.sh`) y abaratar stage05 4880,1727 y stage03 2960,991.
+2. Vita: repetir el recorrido de 156 puntos a 444 MHz en la .79 (la .75 sigue a 500 aunque el juego pida 444) y ver con el perfilador qué gasta los 9 ms de lógica de stage05 4880,1727 en el recorrido largo (llegando directo gasta de 3 a 4).
 3. Probar la venta de gemas, «Modo dios» e «Ir a sala».
 4. Probar el convertidor en un PC sin las herramientas instaladas.
 5. El parón suelto de 470 ms (1.17).
@@ -223,3 +223,4 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 25-12 | Guiones comunes de casi todo el juego (`pause_code`, `theworld`, `slow_motion`, `frameout`, `dir360`, `homing360`, `mp_sweeper`), humo del suelo (`tracing_smoke`) y bloques de la segunda fase de Reimu (`NSenemy_0_1b`) en C++, sin recortar nada (`xl_guion` en yyc.cpp, enganchado por `rapidas.py`; se apaga con `save/sinnativos`, `save/sinrapidas`, `VS_NATIVOS=0` o `VS_GUIONES=0`). PC: idéntico (todas las variables e imágenes) con los nueve jefes, con y sin tiempo parado, partidas de 3000 a 4200 fotogramas. Vita .79, versión 97, una pasada, 20 s por jefe: los nueve a 60, peor segundo 59, 0 avisos | ✅ Vita |
 | 25-12 | Recorrido de los 156 puntos en la .75 con la versión 97, una pasada, **a 500 MHz** (no comparable con el 21-12, a 444): 153 a 60 pasos/s, 120 sin fotogramas perdidos. Por debajo: stage05 4880,1727 a 50, stage03 2960,991 a 57 y stage02 8720,735 a 59. Lógica 2,6 ms y dibujo 5,1 ms de media. 0 cierres. A mitad, el agente dio `unknown ca`; `session connect` lo recuperó sin emparejar | ✅ medido |
 | 25-12 | Siluetas (`gpu_set_fog`): borde y estela de Sakuya, golpe de los enemigos en blanco, roce en azul. PC: lógica idéntica (3250 fotogramas en stage01, 04 y 05), solo cambian esos dibujos. Vita .75, versión 98, 15 puntos: se ven y no baja la velocidad (500 MHz; en stage05 4880,1727, 60 de media con 42 fotogramas perdidos, con otro azar que en la 97) | ✅ Vita |
+| 25-12 | Medusa (`NSenemy_0_81`), agua (`water_ob`) y cascada (`wall_water_ob`) dibujadas en C++, sin recortar nada (`dibujaMedusa`, `dibujaAgua`, `dibujaCascada` en yyc.cpp; se apagan con `save/sinnativos` o `VS_NATIVOS=0`). PC: idéntico al original en los 156 puntos (lógica fotograma a fotograma y 360 imágenes; `work/tour_ab.sh`). Vita .75, a 500 MHz, recorrido completo con la versión 99 y con la 100: stage05 4880,1727 de 52 a 58 pasos/s (169 → 95 fotogramas perdidos), stage03 2960,991 de 5 perdidos a 0; en los 156 puntos, 154 a 60, ninguno por debajo de 58 y 137 sin perdidos (antes 132). stage02 8720,735 (59) es un diálogo abierto: pesa el cuadro de texto, no el combate | ✅ Vita |

@@ -144,9 +144,9 @@ static bool runConversion(const std::string& root, const std::string& gameDir, s
 namespace vs { extern bool gProfPhaseOnly; extern bool gProfLight; }
 // Relojes del juego. Al volver del reposo el sistema los deja en los de por defecto (CPU 333 MHz): el bucle principal
 // los comprueba una vez por segundo y los vuelve a poner (F5, suspender/reanudar).
-static int gArmMHz = 0;
+static int gArmMHz = 0, gPideMHz = 500;   // save/reloj444: pedir 444 (medidas comparables en una consola con los relojes subidos)
 static void aplicarRelojes() {
-    gArmMHz = scePowerSetArmClockFrequency(500) >= 0 ? 500 : (scePowerSetArmClockFrequency(444), 444);
+    gArmMHz = scePowerSetArmClockFrequency(gPideMHz) >= 0 ? gPideMHz : (scePowerSetArmClockFrequency(444), 444);
     scePowerSetBusClockFrequency(222);
     scePowerSetGpuClockFrequency(222);
     scePowerSetGpuXbarClockFrequency(166);
@@ -434,12 +434,14 @@ int main(int, char**) {
     vs::gYycExe = gameDir + "/touhou_luna_nights.exe";   // solo se leen sus datos (.rdata y .data)
     if (vs::testFileExists(saveDir, "sinrapidas")) audio::gListaSonidos = false;   // antes de audioInit
     if (vs::testFileExists(saveDir, "sinfiltroc")) { vs::gFiltroC = false; logf("[prueba] cuchillos con la lista de choques completa\n"); }
+    if (vs::testFileExists(saveDir, "reloj444")) { gPideMHz = 444; aplicarRelojes(); }
     if (vs::testFileExists(saveDir, "sinsiluetas")) { gfx::gSiluetas = false; logf("[prueba] sin siluetas (gpu_set_fog)\n"); }
     if (vs::testFileExists(saveDir, "sinnativos")) { vs::gNativos = false; vs::gSuelo = 0; logf("[prueba] destellos, chispas, lluvia, gemas y suelo por el codigo original\n"); }
     if (vs::testFileExists(saveDir, "sincolc")) { vs::gColC = 0; logf("[prueba] collision_c (cuchillos) por el codigo original\n"); }
     if (vs::testFileExists(saveDir, "det")) { game.det = true; game.detSeed = 7; }   // pruebas: azar del juego fijo (como --det 7 en PC) para comparar medidas
     if (!game.init(dataDir, gameDir, saveDir, err)) { showError("Error al iniciar: " + err); bgio::flush(); sceKernelExitProcess(0); return 0; }
     if (!gRespaldoMsg.empty()) vs::logf("%s%c", gRespaldoMsg.c_str(), 10);
+    if (gPideMHz == 444) logf("[prueba] se piden 444 MHz: CPU a %d MHz\n", gArmMHz);
     logf("[sistema] CPU %d MHz, GPU %d MHz | DMR: %s | 4.o nucleo: %s | memoria vitaGL libre: VRAM %u MB, RAM %u MB, phycont %u MB, total %u MB\n",
          scePowerGetArmClockFrequency(), scePowerGetGpuClockFrequency(),
          grownMB ? (std::to_string(grownMB) + " MB extra").c_str() : "no (sin plugin, memoria normal)",

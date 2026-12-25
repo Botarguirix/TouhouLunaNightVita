@@ -688,7 +688,7 @@ static std::map<std::string, std::pair<int, int>> gDrawPuro;   // nombre -> (lla
 // codigo traducido costaba hasta 8 ms por fotograma en la Vita. Mismos pasos y mismo orden de cuentas que el original. Lo que no es
 // el caso corriente (reanudar tras la pausa, destello que toca al jugador, tipos raros) devuelve false ANTES de escribir nada y
 // lo hace el original. gNativos = false (VS_NATIVOS=0, save/sinnativos): todo por el original.
-bool gNativos = true; static const int kNat = 10; static long gNatN[kNat] = {0}, gNatOrig[kNat] = {0};
+bool gNativos = true; static const int kNat = 13; static long gNatN[kNat] = {0}, gNatOrig[kNat] = {0};
 static inline int ncmp(double a, double b) { const double d = a - b; return std::fabs(d) <= 1e-5 ? 0 : d < 0 ? -1 : 1; }   // como XI_Ed46ca0
 static inline bool nnum(uint32_t p, double& v) { if (!p || rkind(p) != K_REAL) return false; v = QD(LD64(p)); return true; }
 static inline void npon(uint32_t p, double v) { const uint32_t k = rkind(p); if (k == K_STRING || k == K_ARRAY) rfree(p); rraw(p, v); }
@@ -783,7 +783,7 @@ static bool dibujaChispa(Instance* s) {   // gml_Object_player_bullet_effect_Dra
     return true;
 }
 // Casillas de variables por nombre para la lluvia, las gemas y TestCollision (nombres del propio juego)
-struct Cas { int pauseon, pause, resume, slow, mapx, mapy, xx, yy, desAnim, des, anim, moveOn, imgsp2, agua, tiles, temp, kabe, count, bound, angle, num, suction, suction2, grav, velx, inWater, top, randEnd, flash, flashN, vel, audio, lento, dir, vel2, rot, tx, ty, amo, velAmo, izq, abDer, abIzq, alfa, img, rojo, imgsp, espera, barre, mp, sq, roce, noCol, primera, dirM, giro, golpe, flashD; bool ok; };
+struct Cas { int pauseon, pause, resume, slow, mapx, mapy, xx, yy, desAnim, des, anim, moveOn, imgsp2, agua, tiles, temp, kabe, count, bound, angle, num, suction, suction2, grav, velx, inWater, top, randEnd, flash, flashN, vel, audio, lento, dir, vel2, rot, tx, ty, amo, velAmo, izq, abDer, abIzq, alfa, img, rojo, imgsp, espera, barre, mp, sq, roce, noCol, primera, dirM, giro, golpe, flashD, tempDes, jel, ax, ay, asi[5], abajo, listo, supA, supM, xs, ys, onda, salpica, salpOn, nivel, velo, animA, tex1, tex2, izqA, derA; bool ok; };
 static const Cas& cas() {
     static Cas c; static bool listo = false; if (listo) return c; listo = c.ok = true;
     auto b = [&](const char* n) { for (size_t k = 0; k < gVarName.size() && k < NCAS; k++) if (gVarName[k] == n) return (int)k; c.ok = false; logf("[atajos] falta la variable %s%c", n, 10); return 0; };
@@ -794,7 +794,10 @@ static const Cas& cas() {
     c.dir = b("set_dir"); c.vel2 = b("set_speed"); c.rot = b("speed_rot"); c.tx = b("temp_x"); c.ty = b("temp_y"); c.amo = b("master_ob"); c.velAmo = b("master_speed"); c.izq = b("ob_left"); c.abDer = b("ob_right_bottom"); c.abIzq = b("ob_left_bottom");
     c.alfa = b("alpha"); c.img = b("image"); c.rojo = b("red_count");
     c.imgsp = b("imgsp"); c.espera = b("pause_ivent_count"); c.barre = b("mp_sweep"); c.mp = b("enemy_mp"); c.sq = b("mp_sq"); c.roce = b("graze_on"); c.noCol = b("not_collision"); c.primera = b("first_on"); c.dirM = b("move_dir");
-    c.giro = b("huwahuwa_rot"); c.golpe = b("dmage_shockwave"); c.flashD = b("damage_flash"); return c;
+    c.giro = b("huwahuwa_rot"); c.golpe = b("dmage_shockwave"); c.flashD = b("damage_flash");
+    c.tempDes = b("temp_des"); c.jel = b("jel_rot"); c.ax = b("afterarray_x"); c.ay = b("afterarray_y"); for (int k = 0; k < 5; k++) c.asi[k] = b(("asi" + std::to_string(k)).c_str());
+    c.abajo = b("down"); c.listo = b("firston"); c.supA = b("water_surf"); c.supM = b("wall_water_surf"); c.xs = b("xscale"); c.ys = b("yscale"); c.onda = b("wave_scale"); c.salpica = b("shibuki_array"); c.salpOn = b("shibuki_on");
+    c.nivel = b("suimen_array"); c.velo = b("suimen_velo"); c.animA = b("anim"); c.tex1 = b("tex1"); c.tex2 = b("tex2"); c.izqA = b("array_left"); c.derA = b("array_right"); return c;
 }
 // gml_Script_TestCollision(x, y): hay suelo en el punto? Si no lo toca ningun objeto de la lista de choques, decide la casilla del
 // mapa (32 x 32: vacia, llena, 13 rampas y 15 techos o medias). Si toca un objeto, -1: que lo haga el original (mira collision_on).
@@ -1017,15 +1020,96 @@ static bool pasoHumo(Instance* s) {   // gml_Object_tracing_smoke_Step_0: humo q
     if (ncmp(s->image_index, G->imageNumber(s) - 0.5) >= 0) G->destroyInstance(s);
     return true;
 }
+static void barre(Instance* s, double radio) {   // mp_sweeper(radio), con el original si hace falta
+    if (barreMp(s, radio)) return;
+    static const int f = gFnByName["gml_Script_mp_sweeper"]; const uint32_t p = galloc(4), ar = newSlot(), res = newSlot(), g = guestOf(s);
+    rraw(ar, radio); ST32(p, ar); gCtx.push_back({s, s}); const uint32_t a[5] = {g, g, res, 1, p}; runFn(f, a, 5); gCtx.pop_back(); rfree(res); gfree(res); gfree(ar); gfree(p);
+}
 static bool dibujaBloque(Instance* s) {   // gml_Object_NSenemy_0_1b_Draw_0: los bloques de la segunda fase de Reimu
     const Cas& C = cas(); double giro, golpe, flash; if (!nnum(slotPeek(s, C.giro), giro) || !nnum(slotPeek(s, C.golpe), golpe) || !nnum(slotPeek(s, C.flashD), flash) || verdad(flash)) return false;
     if (fueraDeCamara(s, 128, 128)) return true;
     const double dx = std::sin(giro * 1.2 * kRad) * (2.5 * std::cos(giro * QD(0x3ff6666666666666ull) * kRad)), dy = std::cos(giro * 1.6 * kRad) * (2.5 * std::sin(giro * kRad));
     double sub = (double)(int32_t)cvtt_d(s->image_index); if (sub < 0) sub = s->image_index;
     G->drawSpriteFrame(s->sprite, sub, (double)(float)((double)s->x + golpe + dx), (double)(float)((double)s->y + dy), (double)(float)s->xscale, (double)(float)s->yscale, (double)(float)s->angle, 0xFFFFFF, 1);
-    if (barreMp(s, 48)) return true;
-    static const int f = gFnByName["gml_Script_mp_sweeper"]; const uint32_t p = galloc(4), ar = newSlot(), res = newSlot(), g = guestOf(s);
-    rraw(ar, 48); ST32(p, ar); gCtx.push_back({s, s}); const uint32_t a[5] = {g, g, res, 1, p}; runFn(f, a, 5); gCtx.pop_back(); rfree(res); gfree(res); gfree(ar); gfree(p); return true;
+    barre(s, 48); return true;
+}
+// Array corriente de numeros: fila r con al menos n columnas; 0 si no
+static uint32_t filaDe(uint32_t p, uint32_t r, uint32_t n) {
+    if (!p || rkind(p) != K_ARRAY) return 0; const uint32_t a = LD32(p); if (!a || r >= LD32(a + 16)) return 0;
+    const uint32_t h = LD32(a + 4) + 8 * r, d = LD32(h + 4); if (!d || LD32(h) < n) return 0;
+    for (uint32_t k = 0; k < n; k++) if (rkind(d + 16 * k) != K_REAL) return 0;
+    return d;
+}
+static uint32_t filas(uint32_t p) { return p && rkind(p) == K_ARRAY && LD32(p) ? LD32(LD32(p) + 16) : 0; }
+static inline double celda(uint32_t d, int k) { return QD(LD64(d + 16 * k)); }
+static void rectN(float x1, float y1, float x2, float y2) {   // draw_rectangle(x1, y1, x2, y2, false) con el color y la transparencia puestos
+    float xy[8] = {x1, y1, x2 + 1, y1, x2 + 1, y2 + 1, x1, y2 + 1}, uv[8] = {0}; const uint32_t cc = G->drawColour; uint32_t c4[4] = {cc, cc, cc, cc}; gfx::quad(-1, xy, uv, c4, (float)G->drawAlpha);
+}
+static void lineaN(double x1, double y1, double x2, double y2, double w) { gfx::line((float)x1, (float)y1, (float)x2, (float)y2, G->drawColour, G->drawColour, (float)G->drawAlpha, (float)w); }
+static bool dibujaMedusa(Instance* s) {   // gml_Object_NSenemy_0_81_Draw_0: cinco tentaculos de 14 rayas
+    const Cas& C = cas(); double des, golpe, flash, jel, asi[5]; if (!nnum(slotPeek(s, C.tempDes), des) || !nnum(slotPeek(s, C.golpe), golpe) || !nnum(slotPeek(s, C.flashD), flash) || !nnum(slotPeek(s, C.jel), jel) || verdad(des) || verdad(flash)) return false;
+    for (int k = 0; k < 5; k++) if (!nnum(slotPeek(s, C.asi[k]), asi[k])) return false;
+    uint32_t n; if (!nfila(slotPeek(s, C.ax), n)) return false; const uint32_t ax = filaDe(slotPeek(s, C.ax), 0, std::min(n, 28u)), ay = filaDe(slotPeek(s, C.ay), 0, std::min(n, 28u)); if (!ax || !ay) return false;
+    if (fueraDeCamara(s, 128, 128)) return true;
+    const double x = s->x, y = s->y; double sub = (double)(int32_t)cvtt_d(s->image_index); if (sub < 0) sub = s->image_index;
+    G->drawSpriteFrame(s->sprite, sub, (double)(float)(x + golpe), y, (double)(float)s->xscale, (double)(float)s->yscale, 0, 0xFFFFFF, 1);
+    if (n > 30) {
+        G->drawColour = rgbi(168, 239, 242); double sy = 0, sx = 0; const double base = 10 + std::cos(jel * kRad) * 2, giro = jel * 0.2;
+        double alto[5]; for (int j = 0; j < 5; j++) alto[j] = std::cos((j - 2) * 22.5 * kRad) * 2;
+        for (int i = 0; i < 14; i++) {
+            sy += (celda(ay, 2 * i + 1) - 1 - celda(ay, 2 * i)) * 0.15; sx += (celda(ax, 2 * i + 1) - celda(ax, 2 * i)) * 0.5;
+            const double q = sy * 0.25, v = (q + 1) * i, yb = y + base + v;
+            for (int j = 0; j < 5; j++) { const double k = j - 2, px = x - k * 2 + sy * k + sx + std::sin((asi[j] + giro + 5 * i) * kRad) * (i * 0.5); lineaN(px, yb + alto[j], px, yb + (q + 2) + alto[j], 1); }
+        }
+    }
+    G->drawColour = 0xFFFFFF; barre(s, 32); return true;
+}
+static bool superficie(double id) { static BuiltinFn f = builtinRegistry()["surface_exists"]; Ctx cx{nullptr, nullptr}; Value a[1] = {Value(id)}; return f && f(*G, cx, a, 1).num() > 0.5; }
+static void llama(const char* n, std::initializer_list<double> l) { Value a[8]; int k = 0; for (double v : l) a[k++] = Value(v); Ctx cx{nullptr, nullptr}; builtinRegistry()[n](*G, cx, a, k); }
+static bool dibujaAgua(Instance* s) {   // gml_Object_water_ob_Draw_0
+    const Cas& C = cas(); Instance* j = primero(7); double xs, ys, listo, sup, onda, on, par, normal; const uint32_t sl = slotPeek(s, C.salpica);
+    if (!j || !nnum(slotPeek(s, C.xs), xs) || !nnum(slotPeek(s, C.ys), ys) || !nnum(slotPeek(s, C.listo), listo) || !nnum(slotPeek(s, C.onda), onda) || !nnum(slotPeek(s, C.salpOn), on) || !nnum(slotPeek(j, C.pause), par) || !nnum(0x117ccc8u, normal)) return false;
+    const double cx = G->views[0].xview, cy = G->views[0].yview, x = s->x, y = s->y;
+    const bool fuera = ncmp(x + 64 * xs, cx) < 0 || ncmp(y + 64 * ys, cy) < 0 || ncmp(x, cx + 640) > 0 || ncmp(y, cy + 360) > 0;
+    if (fuera || !verdad(listo)) { npon(varRef(guestOf(s), C.abajo), 0); return true; }
+    if (!nnum(slotPeek(s, C.supA), sup) || !superficie(sup) || !(onda > 0)) return false;
+    const double tope = 64 / onda * xs; int n = 0; while (ncmp(n, tope) < 0) if (++n > 4000) return false;
+    const uint32_t ni = filaDe(slotPeek(s, C.nivel), 0, n + 1), ve = filaDe(slotPeek(s, C.velo), 0, n); if (n && (!ni || !ve)) return false;
+    const bool espuma = filas(sl) >= 4; uint32_t es[10]; if (espuma) for (int k = 0; k < 10; k++) if (!(es[k] = filaDe(sl, k, 3))) return false;
+    npon(varRef(guestOf(s), C.abajo), 0); llama("surface_set_target", {sup}); G->drawColour = 0; rectN(0, 0, 1024, 512);
+    if (espuma) for (int k = 0; k < 10; k++) { double sub = (double)(int32_t)cvtt_d(celda(es[k], 0)); if (sub < 0) sub = s->image_index; G->drawSpriteFrame(868, sub, (double)(float)(0 + on * 2 + celda(es[k], 1)), (double)(float)(128 + celda(es[k], 2)), 1, 1, 0, 0xFFFFFF, G->drawAlpha); }
+    const float base = (float)(128 + ys * 64); const uint32_t azul = verdad(par) ? 0x808080 : 0xFFFF00;
+    for (int k = 0; k < n; k++) {
+        const double w = k * onda, h = celda(ni, k); const float x1 = (float)w, x2 = (float)(onda - 1 + w);
+        if (espuma) { G->drawColour = 0; rectN(x1, (float)(128 + h + 2), x2, base); }
+        G->drawAlpha = (double)0.1f; G->drawColour = azul; rectN(x1, (float)(128 + h + 1), x2, base); G->drawColour = 0xFFFFFF;
+        double g = (std::fabs(h) + std::fabs(celda(ve, k))) * 0.5; if (ncmp(g, 1) >= 0) g = 1;
+        G->drawAlpha = 0.75; lineaN(w, 128 + h, onda + w, 128 + celda(ni, k + 1), 1 + g); G->drawAlpha = 1;
+    }
+    llama("surface_reset_target", {}); llama("gpu_set_blendmode", {1}); llama("draw_surface", {sup, x, y - 128}); llama("gpu_set_blendmode", {normal}); return true;
+}
+static bool dibujaCascada(Instance* s) {   // gml_Object_wall_water_ob_Draw_0
+    const Cas& C = cas(); Instance* j = primero(7); double ys, sup, anim, t1, t2, lento, par, cero; const uint32_t li = slotPeek(s, C.izqA), ld = slotPeek(s, C.derA);
+    if (!j || !nnum(slotPeek(s, C.ys), ys) || !nnum(slotPeek(s, C.supM), sup) || !nnum(slotPeek(s, C.animA), anim) || !nnum(slotPeek(s, C.tex1), t1) || !nnum(slotPeek(s, C.tex2), t2) || !nnum(slotPeek(j, C.slow), lento) || !nnum(slotPeek(j, C.pause), par) || !nnum(0x117cd18u, cero) || cero != 0 || !superficie(sup)) return false;
+    const double tope = ys * 8; int n = 0; const bool bordes = ncmp(filas(li), tope) >= 0; if (bordes) while (ncmp(n, tope) < 0) if (++n > 400) return false;
+    static std::vector<uint32_t> L, R; L.resize(n + 1); R.resize(n + 1); if (n) for (int k = 0; k <= n; k++) if (!(L[k] = filaDe(li, k, 3)) || !(R[k] = filaDe(ld, k, 3))) return false;
+    const double x = s->x, y = s->y, a = anim * 12 * kRad;
+    G->drawSpriteFrame(871, 0, x, y, (double)(float)(1 + std::sin(a) * 0.1), (double)(float)(1 + std::cos(a) * 0.2), 0, 0xFFFFFF, 0.5);
+    llama("surface_set_target", {sup}); G->drawColour = 0; rectN(0, 0, 128, 128); G->drawColour = 0xFFFFFF;
+    auto T = [&](int spr, double v) { G->drawSpriteFrame(spr, 0, 64, (double)(float)v, 1, 1, 0, 0xFFFFFF, G->drawAlpha); }; const bool mas4 = ncmp(ys, 4) > 0, mas8 = ncmp(ys, 8) > 0; const int spr = verdad(lento) || verdad(par) ? 867 : 865;
+    T(spr, -128 + t1); T(spr, t1); if (mas4) T(spr, 128 + t1); if (mas8) T(spr, 256 + t1);
+    T(866, -128 + t2); T(866, t2); if (mas4) T(866, 128 + t1); if (mas8) T(866, 256 + t1);
+    G->drawColour = 0;
+    for (int k = 0; k < n; k++) {
+        double p = 64 + celda(L[k], 0) - 8, q = 64 + celda(L[k + 1], 0) - 8; rectN(0, (float)(4 * k), (float)((ncmp(p, q) < 0 ? p : q) + celda(L[k], 2)), (float)(4 * (k + 1)));
+        p = 64 + celda(R[k], 0) + 8; q = 64 + celda(R[k + 1], 0) + 8; rectN((float)((ncmp(p, q) <= 0 ? q : p) + 1 + celda(R[k], 2)), (float)(4 * k), 128, (float)(4 * (k + 1)));
+    }
+    G->drawColour = 0xFFFFFF; llama("surface_reset_target", {}); llama("gpu_set_blendmode", {1}); llama("draw_surface_part", {sup, 0, 0, 128, ys * 32, x - 64, y}); llama("gpu_set_blendmode", {0}); G->drawAlpha = (double)0.3f;
+    for (int k = 0; k < n; k++) {
+        const double y1 = y + 4 * k, y2 = y + 4 * (k + 1); lineaN(x + celda(L[k], 0) - 8 + celda(L[k], 2), y1, x + celda(L[k + 1], 0) - 8 + celda(L[k + 1], 2), y2, 1);
+        lineaN(x + celda(R[k], 0) + 8 + celda(R[k], 2), y1, x + celda(R[k + 1], 0) + 8 + celda(R[k + 1], 2), y2, 1);
+    }
+    G->drawAlpha = 1; return true;
 }
 // Niebla de la arena de Nitori y Flandre: unos 230 puntos que giran hacia fuera; cada uno dibuja el trozo hasta sus tres vecinos
 static inline Instance* nInst(uint32_t p, bool& raro) {   // instancia de una variable; raro: no es un identificador corriente
@@ -1072,7 +1156,7 @@ static bool dibujaNiebla(Instance* s) {   // gml_Object_boss_cloud_point_Draw_0
 static bool nativo(int fn, Instance* s) {
     static std::vector<signed char> cual;
     if (cual.empty()) {
-        static const char* n[kNat] = {"gml_Object_mp_get_ob_Step_0", "gml_Object_mp_get_ob_Draw_0", "gml_Object_player_bullet_effect_Step_0", "gml_Object_player_bullet_effect_Draw_0", "gml_Object_rain_ob_Step_0", "gml_Object_juel_Step_0", "gml_Object_boss_cloud_point_Step_0", "gml_Object_boss_cloud_point_Draw_0", "gml_Object_tracing_smoke_Step_0", "gml_Object_NSenemy_0_1b_Draw_0"};
+        static const char* n[kNat] = {"gml_Object_mp_get_ob_Step_0", "gml_Object_mp_get_ob_Draw_0", "gml_Object_player_bullet_effect_Step_0", "gml_Object_player_bullet_effect_Draw_0", "gml_Object_rain_ob_Step_0", "gml_Object_juel_Step_0", "gml_Object_boss_cloud_point_Step_0", "gml_Object_boss_cloud_point_Draw_0", "gml_Object_tracing_smoke_Step_0", "gml_Object_NSenemy_0_1b_Draw_0", "gml_Object_NSenemy_0_81_Draw_0", "gml_Object_water_ob_Draw_0", "gml_Object_wall_water_ob_Draw_0"};
         static const std::pair<int, const char*> casillas[] = {{0x4af, "pauseon"}, {0x4a7, "pause"}, {0x4fe, "resume"}, {0x2af, "imgsp"}, {0x544, "second_jump_mode"}, {0x40e, "move_speed"}, {0x178, "dir"}, {0x5c9, "slow_speed"}, {0x47d, "outframe"},
             {0x47c, "outacceleration"}, {0x184, "dis_x"}, {0x185, "dis_y"}, {0x34e, "knock_back"}, {0x277, "homing"}, {0x748, "x_array"}, {0x773, "y_array"}, {0x556, "set_index"}, {0x613, "steam_china"}, {0x479, "out_dir"}};
         bool ok = true; for (auto& q : casillas) ok = ok && gVarName[q.first] == q.second;   // las tablas del juego son las esperadas
@@ -1080,7 +1164,7 @@ static bool nativo(int fn, Instance* s) {
         logf("[atajos] destellos, chispas, lluvia, gemas y niebla nativos: %s%c", ok ? "listos" : "tablas distintas, se queda el original", 10);
     }
     const int m = cual[fn]; if (m < 0 || !s) return false;
-    const bool r = m == 0 ? pasoDestello(s) : m == 1 ? dibujaDestello(s) : m == 2 ? pasoChispa(s) : m == 3 ? dibujaChispa(s) : m == 4 ? pasoLluvia(s) : m == 5 ? pasoGema(s) : m == 6 ? pasoNiebla(s) : m == 7 ? dibujaNiebla(s) : m == 8 ? pasoHumo(s) : dibujaBloque(s);
+    const bool r = m == 0 ? pasoDestello(s) : m == 1 ? dibujaDestello(s) : m == 2 ? pasoChispa(s) : m == 3 ? dibujaChispa(s) : m == 4 ? pasoLluvia(s) : m == 5 ? pasoGema(s) : m == 6 ? pasoNiebla(s) : m == 7 ? dibujaNiebla(s) : m == 8 ? pasoHumo(s) : m == 9 ? dibujaBloque(s) : m == 10 ? dibujaMedusa(s) : m == 11 ? dibujaAgua(s) : dibujaCascada(s);
     (r ? gNatN : gNatOrig)[m]++; return r;
 }
 static double gPeorUs = 0; static int gPeorFn = -1;
@@ -1217,7 +1301,7 @@ void yycReport() {
     { std::vector<std::pair<int, std::string>> v; for (auto& [k, n] : gCuenta) v.push_back({n, k}); std::sort(v.rbegin(), v.rend()); for (size_t k = 0; k < v.size() && k < 2000; k++) logf("[cuenta] %6d %s\n", v[k].first, v[k].second.c_str()); }
 #endif
     if (gNativos) logf("[atajos] nativos (originales): destello paso %ld (%ld) dibujo %ld (%ld), chispa paso %ld (%ld) dibujo %ld (%ld), lluvia %ld (%ld), gema %ld (%ld), niebla paso %ld (%ld) dibujo %ld (%ld, %ld fuera de la pantalla)\n", gNatN[0], gNatOrig[0], gNatN[1], gNatOrig[1], gNatN[2], gNatOrig[2], gNatN[3], gNatOrig[3], gNatN[4], gNatOrig[4], gNatN[5], gNatOrig[5], gNatN[6], gNatOrig[6], gNatN[7], gNatOrig[7], gNieblaFuera);
-    if (gNativos) { logf("[atajos] humo %ld (%ld), bloques de Reimu %ld (%ld)\n", gNatN[8], gNatOrig[8], gNatN[9], gNatOrig[9]);
+    if (gNativos) { logf("[atajos] humo %ld (%ld), bloques de Reimu %ld (%ld), medusa %ld (%ld), agua %ld (%ld), cascada %ld (%ld)\n", gNatN[8], gNatOrig[8], gNatN[9], gNatOrig[9], gNatN[10], gNatOrig[10], gNatN[11], gNatOrig[11], gNatN[12], gNatOrig[12]);
         static const char* const n[GU_N] = {"sin360", "cos360", "pause_code", "theworld", "slow_motion", "frameout", "dir360", "homing360", "mp_sweeper"}; std::string t; for (int k = 0; k < GU_N; k++) t += std::string(k ? ", " : "") + n[k] + " " + std::to_string(gGuiN[k]) + " (" + std::to_string(gGuiOrig[k]) + ")";
         logf("[atajos] guiones (originales): %s; %ld distintos\n", t.c_str(), gGuiMal); }
     logf("[atajos] suelo: %ld en C++, %ld por el original, %ld distintas; %ld gotas o gemas en el agua\n", gSueloN, gSueloOrig, gSueloMal, gAguaN);
