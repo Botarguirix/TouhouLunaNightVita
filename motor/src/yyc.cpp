@@ -431,7 +431,7 @@ static std::unordered_map<std::string, std::pair<double, int>> gBPerf;   // tiem
 static Value callB(const char* n, BuiltinFn f, Instance* s, Instance* o, std::vector<Value>& a) {
     gLast = n; if (!f) { warn1(std::string("falta la funcion integrada ") + n); return Value(0.0); }
     static const char* lf = getenv("YYC_LOGFN"); Ctx cx{s, o ? o : s}; gCtx.push_back({s, o});
-    const bool medB = gYycPerf && gYycLentoUs == 2; const double t0 = medB ? momoNowUs() : 0; Value r = f(*G, cx, a.data(), (int)a.size()); gCtx.pop_back();
+    const bool medB = gYycPerf && (gYycLentoUs == 2 || gYycLentoUs >= 1000); const double t0 = medB ? momoNowUs() : 0; Value r = f(*G, cx, a.data(), (int)a.size()); gCtx.pop_back();
     if (medB) { auto& q = gBPerf[n]; q.first += momoNowUs() - t0; q.second++; }
     if (lf && strstr((std::string(",") + lf + ",").c_str(), (std::string(",") + n + ",").c_str())) { std::string t; for (auto& v : a) t += v.toString() + ", "; logf("[fn] f%d %s(%s) = %s  en %s\n", G->frame, n, t.c_str(), r.toString().c_str(), cadena().c_str()); }
     return r;
@@ -587,6 +587,16 @@ struct ColS { uint32_t addr; int argc; uint32_t fnSlot; const char* fn; uint32_t
 static const ColS kColS[4] = {{0x4059e0, 6, 0x10ec3f4u, "collision_circle", 0x117b268u, 3}, {0x406360, 7, 0x10ec40cu, "collision_line", 0x117b278u, 4},
                               {0x406d60, 7, 0x10ec414u, "collision_rectangle", 0x117b288u, 4}, {0x407760, 5, 0x10ec3acu, "collision_point", 0x117b298u, 2}};
 extern "C" void F_4059e0(CPU* c); extern "C" void F_406360(CPU* c); extern "C" void F_406d60(CPU* c); extern "C" void F_407760(CPU* c);
+// Los cuchillos (player_bullet_Step_0) recorren la lista entera comparando object_get_name(...) con "NSenemy_" y no hacen nada
+// con lo demas; con las chispas del impacto (~80) cada cuchillo daba ~14 vueltas inutiles (12-16 ms por fotograma en la Vita).
+// Aqui solo se prueban y se apuntan los enemigos. La lista y el contador no se usan fuera de ese bucle, y la lista se destruye
+// justo despues (comprobado en el codigo traducido). gFiltroC = false (VS_FILTROC=0, save/sinfiltroc): lista completa.
+bool gFiltroC = true; static long gFiltroQuitados = 0;
+static bool esEnemigo(int obj) {
+    static std::vector<signed char> t; if (t.empty()) { t.resize(G->d.objects.size()); for (size_t k = 0; k < t.size(); k++) t[k] = !G->d.objects[k].name.compare(0, 8, "NSenemy_"); }
+    return obj >= 0 && obj < (int)t.size() && t[obj];
+}
+static bool soloEnemigos(CPU* c, int k) { return gFiltroC && k == 0 && LD32(c->r[4]) == 0x53522cu; }   // vuelta dentro de player_bullet_Step_0
 static bool colIds(CPU* c, int k, std::vector<int>& out) {   // false: caso raro, que lo haga el original
     const ColS& S = kColS[k]; const uint32_t sp = c->r[4]; auto A = [&](int n) { return LD32(sp + 4u * n); };
     if ((int)A(4) != S.argc) return false;
@@ -606,7 +616,9 @@ static bool colIds(CPU* c, int k, std::vector<int>& out) {   // false: caso raro
     const bool notme = rreal(q[iNot]) > 0.5; static std::vector<Instance*> v; targets(ti, v); out.clear();
     if (k == 0) {   // circulo: los mismos pasos que la consulta directa de collision_circle contra un id
         const double x = rreal(q[0]), y = rreal(q[1]), r = rreal(q[2]); const bool prec = rreal(q[4]) > 0.5, nm2 = rreal(S.cst) > 0.5;
+        const bool enem = soloEnemigos(c, k);
         for (Instance* i : v) {
+            if (enem && !esEnemigo(i->obj)) continue;
             if ((notme && i == self) || nm2 || G->maskOf(i) < 0) continue;
             double l, tp, rr, b; G->bbox(i, l, tp, rr, b);
             const double dx = std::max({l - x, x - rr, 0.0}), dy = std::max({tp - y, y - b, 0.0});
@@ -632,9 +644,11 @@ static int colAtajo(CPU* c, int k) {
     static auto& reg = builtinRegistry(); static BuiltinFn fCrea = reg["ds_list_create"], fAdd = reg["ds_list_add"], fDes = reg["ds_list_destroy"], fSize = reg["ds_list_size"], fVal = reg["ds_list_find_value"];
     if (gColC == 2) {   // comprobar: el original y comparar
         static void (*const orig[4])(CPU*) = {F_4059e0, F_406360, F_406d60, F_407760};
+        const bool enem = soloEnemigos(c, k);   // antes: el original mueve la pila
         dentro = true; orig[k](c); dentro = false; gColCN++;
         std::vector<int> de; const double l = rreal(res);
         if (l != -4) { Value a[2] = {Value(l), Value(0.0)}; const int n = fSize(*G, cx, a, 1).ival(); for (int m = 0; m < n; m++) { a[1] = Value((double)m); de.push_back(fVal(*G, cx, a, 2).ival()); } }
+        if (enem) { std::vector<int> f; for (int id : de) { Instance* i = G->findInstance(id); if (i && esEnemigo(i->obj)) f.push_back(id); } gFiltroQuitados += (long)(de.size() - f.size()); de.swap(f); }
         if (de != ids) { gColCMal++; warn1(std::string("COLLISION DISTINTO en ") + kColS[k].fn); }
         return 1;
     }
@@ -726,6 +740,7 @@ bool yycInit(Game& g, std::string& err) {
     if (const char* r = getenv("VS_RECORTE")) gRecorte = atoi(r);
     if (const char* r = getenv("VS_PUNTOS")) gPuntos = atoi(r);
     if (const char* r = getenv("VS_COLC")) gColC = atoi(r);
+    if (const char* r = getenv("VS_FILTROC")) gFiltroC = atoi(r) != 0;
     if (const char* r = getenv("VS_DIRECTA")) gDirecta = atoi(r) != 0;
     if (getenv("YYC_PERF")) { gYycPerf = true; gYycLentoUs = atof(getenv("YYC_PERF")); }   // YYC_PERF=2 (o save/yycperfil con un 2): tambien cada funcion integrada (cuesta mucho en la Vita)
     gVtable = galloc(64); for (int k = 0; k < 8; k++) ST32(gVtable + 4 * k, 0x03ff8100u + 4 * k);
@@ -798,7 +813,7 @@ void yycReport() {
     { std::vector<std::pair<int, std::string>> v; for (auto& [k, n] : gCuenta) v.push_back({n, k}); std::sort(v.rbegin(), v.rend()); for (size_t k = 0; k < v.size() && k < 2000; k++) logf("[cuenta] %6d %s\n", v[k].first, v[k].second.c_str()); }
 #endif
     if (xl_rapidas == 2) logf("[atajos] %u llamadas comprobadas, %u por el atajo\n", xl_rap_n[0], xl_rap_n[1]);
-    if (gColC == 2) logf("[atajos] collision_c/l/r/p: %ld comprobadas, %ld distintas\n", gColCN, gColCMal);
+    if (gColC == 2) logf("[atajos] collision_c/l/r/p: %ld comprobadas, %ld distintas; %ld vueltas quitadas a los cuchillos\n", gColCN, gColCMal, gFiltroQuitados);
     if (gSalto == 2) logf("[salto] %ld vueltas saltadas y comprobadas, %ld distintas\n", gSaltoN, gSaltoMal);
     if (gPuntos == 2) logf("[puntos] %ld consultas comprobadas, %ld distintas\n", gPuntosN, gPuntosMal);
     logf("[tablas] %s: %d creadas, %d en uso, maximo %d\n", gDirecta ? "directas" : "apagadas", gTabN, gTabUso, gTabMax);
@@ -818,7 +833,7 @@ uint64_t yycHashGlobales(uint64_t h) {
     return h;
 }
 void yycPerfFrame(int frame) {   // cada 300 fotogramas: los 10 que mas tiempo llevan, en ms por fotograma
-    if (!gYycPerf || gPerfUs.empty()) return; ++gPerfFrames; static const int cada = getenv("YYC_PERF_CADA") ? atoi(getenv("YYC_PERF_CADA")) : 300; if (frame < 0 ? gPerfFrames < 30 : gPerfFrames < cada) return;   // YYC_PERF_CADA=20 (PC): ventanas cortas para ver picos   // frame < 0: cerrar ya (fin de un punto del recorrido)
+    if (!gYycPerf || gPerfUs.empty()) return; ++gPerfFrames; static const int cada = getenv("YYC_PERF_CADA") ? atoi(getenv("YYC_PERF_CADA")) : gYycLentoUs >= 1000 ? (int)gYycLentoUs - 1000 : gYycLentoUs >= 10 ? (int)gYycLentoUs : 300; if (frame < 0 ? gPerfFrames < 30 : gPerfFrames < cada) return;   // YYC_PERF_CADA=20 (PC): ventanas cortas para ver picos   // frame < 0: cerrar ya (fin de un punto del recorrido)
     std::vector<int> o; for (int k = 0; k < XL_N; k++) if (gPerfN[k]) o.push_back(k);
     std::sort(o.begin(), o.end(), [](int a, int b) { return gPerfUs[a] > gPerfUs[b]; });
     double tot = 0; for (int k : o) tot += gPerfUs[k];
