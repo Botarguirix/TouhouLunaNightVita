@@ -13,7 +13,8 @@ python tools/mixta/xlpe.py "$G/touhou_luna_nights.exe" work/mixta/gmltabla.json 
 python tools/mixta/rapidas.py
 ```
 
-## 2. Herramientas de PC y datos
+## 2. Herramientas de PC y datos (opcional)
+La Vita puede preparar los datos sola (paso 4). Esto sirve para probar en el PC.
 ```bash
 cmake -S motor -B build/pc -G Ninja
 ninja -C build/pc vsconv vsrunner
@@ -33,14 +34,20 @@ ninja -C build/vita vsvita.vpk
 La compilación de la lógica traducida tarda (unos 50 minutos).
 
 ## 4. Datos en la Vita
-En `ux0:data/lunanights/`:
+Copia el contenido de tu carpeta de Steam a `ux0:data/lunanights/game/`: `data.win`, `touhou_luna_nights.exe` y la carpeta `data/`. Instala el VPK y abre el juego: **la primera vez la Vita comprueba tu copia y prepara los datos ella misma** (alrededor de un minuto y medio a 500 MHz, con barra de progreso; hacen falta 80 MB libres). Si se corta, sigue donde iba al volver a abrirlo.
 
-| Carpeta | Contenido |
+| Carpeta en `ux0:data/lunanights/` | Contenido |
 |---|---|
-| `vsdata/` | lo de `work/out/vsdata` |
-| `game/` | `touhou_luna_nights.exe` (solo se leen sus datos) y la carpeta `data/` de tu copia |
+| `game/` | tu copia de Steam. Después de preparar los datos se puede borrar `data.win`; el `.exe` y `data/` se siguen usando |
+| `vsdata/` | lo que prepara la Vita. También se puede hacer en el PC (paso 2) y copiarlo |
+| `vsdata/logros/` | opcional: iconos de los logros |
+| `vsdata/fuentes/` | opcional: letras `.ttf` tuyas. Las 15 del port ya van en el VPK |
 
 Otra opción, solo para tu consola: `python tools/vpk_personal.py "$G" --musica` mete los datos dentro del VPK. **No compartir ese archivo.**
+
+**Imagen de la pantalla de carga** (opcional): `motor/vita/sce_sys_personal/carga.png`, de 960×544, antes de compilar el VPK. Esa carpeta no va en git. Sin imagen se ve un fondo liso.
+
+**Pantalla inicial:** solo volumen e idioma (cruceta), y cualquier botón empieza. `save/sininicial` vuelve a la del juego de PC.
 
 ## Controles del port
 - **START**: pausa del juego; ahí **triángulo** abre los logros.

@@ -87,12 +87,10 @@ compila build/vita vsvita.vpk
 [ -f build/vita/vsvita.vpk ] || falla "no se generó el VPK"
 echo "correcto"
 
-paso "6/6 Convertir los datos del juego"
-corre cmake -S motor -B build/herramientas -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DVS_TOOLS_ONLY=ON
-compila build/herramientas vsconv
-D="$SALIDA/data/lunanights"; mkdir -p "$D/vsdata/fuentes" "$D/game"
-corre ./build/herramientas/vsconv.exe all "$(cygpath -m "$JUEGO/data.win")" "$(cygpath -m "$JUEGO")" "$(cygpath -m "$D")"
-cp fuentes/*.ttf "$D/vsdata/fuentes/" && cp "$EXE" "$D/game/" && cp -r "$JUEGO/data" "$D/game/" || falla "no se pudieron copiar los archivos del juego"
+paso "6/6 Juntar los archivos del juego"
+# los datos los prepara la propia Vita en el primer arranque, desde game/ (alrededor de un minuto y medio)
+D="$SALIDA/data/lunanights"; mkdir -p "$D/vsdata" "$D/game"
+cp "$EXE" "$JUEGO/data.win" "$D/game/" && cp -r "$JUEGO/data" "$D/game/" || falla "no se pudieron copiar los archivos del juego"
 ESQ=""
 for s in "/c/Program Files (x86)/Steam" "/c/Program Files/Steam" "$(dirname "$(dirname "$(dirname "$JUEGO")")")"; do
     [ -f "$s/appcache/stats/UserGameStatsSchema_851100.bin" ] && { ESQ="$s/appcache/stats/UserGameStatsSchema_851100.bin"; break; }
@@ -103,7 +101,7 @@ else
     echo "aviso: sin iconos de logros (hace falta Python con Pillow y haber abierto el juego en Steam)"
 fi
 cp build/vita/vsvita.vpk "$SALIDA/lunanights.vpk" || falla "no se pudo copiar el VPK"
-printf '%s\r\n' "Para tu PS Vita (con VitaShell, por USB o FTP):" "1. Copia la carpeta data a la raíz de ux0: (combinar carpetas)." "2. Copia lunanights.vpk a la Vita e instálalo." "" "Hace falta ur0:data/libshacccg.suprx y Unsafe homebrew activado." "Pausa del juego (START): triángulo abre los logros. SELECT + L + R: menú MODS." "Solo para uso personal: no compartas el VPK ni los datos." > "$SALIDA/LEEME.txt"
+printf '%s\r\n' "Para tu PS Vita (con VitaShell, por USB o FTP):" "1. Copia la carpeta data a la raíz de ux0: (combinar carpetas)." "2. Copia lunanights.vpk a la Vita e instálalo." "3. Abre el juego: la primera vez prepara los datos ella sola (alrededor de un minuto y medio). No lo cierres." "" "Hace falta ur0:data/libshacccg.suprx y Unsafe homebrew activado." "Pausa del juego (START): triángulo abre los logros. SELECT + L + R: menú MODS." "Solo para uso personal: no compartas el VPK ni los datos." > "$SALIDA/LEEME.txt"
 
 paso "LISTO"
 echo "Todo está en: $(cygpath -w "$SALIDA")"

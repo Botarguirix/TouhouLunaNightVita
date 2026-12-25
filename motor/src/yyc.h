@@ -8,6 +8,7 @@ class Game; struct Instance; struct Ctx; struct Value;
 // Codigos >= YYC_CODE_BASE en EvRef/Room/Script no son bytecode: son funciones traducidas (indice en la tabla generada).
 constexpr int YYC_CODE_BASE = 0x40000000;
 
+extern bool gInicial; extern std::string gSteamVer;   // pantalla inicial solo con volumen e idioma; version del juego original
 extern std::string gYycExe;          // ruta del ejecutable de Mac (vacia = puente desactivado)
 bool yycOn();
 bool yycInit(Game& g, std::string& err);   // carga la imagen, resuelve nombres y asigna eventos/scripts/salas

@@ -183,12 +183,16 @@ static const std::vector<std::string>& letrasTtf() {
     static std::vector<std::string> v; static bool leido = false;
     if (leido || gDirDatos.empty()) return v;
     leido = true;
-    const std::string dir = gDirDatos + "/fuentes";
-    if (DIR* h = opendir(dir.c_str())) {
-        while (dirent* e = readdir(h)) { std::string n = e->d_name; if (n.size() > 4 && (n.compare(n.size() - 4, 4, ".ttf") == 0 || n.compare(n.size() - 4, 4, ".TTF") == 0)) v.push_back(dir + "/" + n); }
+    std::map<std::string, std::string> por;   // nombre -> ruta: las del VPK y, si se repite el nombre, la de la carpeta del usuario
+    std::vector<std::string> dirs = {gDirDatos + "/fuentes"};
+#ifdef __vita__
+    dirs.insert(dirs.begin(), "app0:fuentes");
+#endif
+    for (const std::string& dir : dirs) if (DIR* h = opendir(dir.c_str())) {
+        while (dirent* e = readdir(h)) { std::string n = e->d_name; if (n.size() > 4 && (n.compare(n.size() - 4, 4, ".ttf") == 0 || n.compare(n.size() - 4, 4, ".TTF") == 0)) por[n] = dir + "/" + n; }
         closedir(h);
     }
-    std::sort(v.begin(), v.end());
+    for (auto& q : por) v.push_back(q.second);
     logf("[fuente] %d letras propias en la carpeta fuentes\n", (int)v.size());
     return v;
 }

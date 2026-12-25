@@ -11,7 +11,7 @@ Port personal en desarrollo. Usa los archivos de tu propia copia legal de Steam 
 
 1. Instala [MSYS2](https://www.msys2.org) y [VitaSDK](https://vitasdk.org), y ten tu copia de Steam (build 6049421).
 2. Haz doble clic en `CONVERTIR.bat`. Tarda una hora o más.
-3. Sigue `work/para_la_vita/LEEME.txt`.
+3. Sigue `work/para_la_vita/LEEME.txt`. La primera vez que abras el juego, la propia Vita prepara los datos (alrededor de un minuto y medio).
 
 El VPK y los datos que salen son solo para uso personal: no los compartas.
 

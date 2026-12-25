@@ -280,6 +280,79 @@ bool upgradeVdx(const std::string& vsdataDir, const std::string& gameDir, const 
 // ------------------------------------------------------------------ primer arranque
 bool convertVsdTextures(const std::string& dataWin, const std::string& texDir, const ConvertProgress& prog, float f0, float f1, std::string& err);
 
+std::string sha256File(const std::string& path, const std::function<void(uint64_t)>& leidos) {
+    static const uint32_t K[64] = {
+        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+        0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+        0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2};
+    uint32_t h[8] = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
+    FILE* f = std::fopen(path.c_str(), "rb"); if (!f) return ""; std::setvbuf(f, nullptr, _IOFBF, 256 * 1024);
+    auto rot = [](uint32_t v, int n) { return v >> n | v << (32 - n); };
+    auto bloque = [&](const uint8_t* p) {
+        uint32_t w[64], v[8]; for (int i = 0; i < 16; i++) w[i] = (uint32_t)p[4 * i] << 24 | (uint32_t)p[4 * i + 1] << 16 | (uint32_t)p[4 * i + 2] << 8 | p[4 * i + 3];
+        for (int i = 16; i < 64; i++) w[i] = w[i - 16] + (rot(w[i - 15], 7) ^ rot(w[i - 15], 18) ^ w[i - 15] >> 3) + w[i - 7] + (rot(w[i - 2], 17) ^ rot(w[i - 2], 19) ^ w[i - 2] >> 10);
+        std::memcpy(v, h, sizeof v);
+        for (int i = 0; i < 64; i++) {
+            uint32_t t1 = v[7] + (rot(v[4], 6) ^ rot(v[4], 11) ^ rot(v[4], 25)) + ((v[4] & v[5]) ^ (~v[4] & v[6])) + K[i] + w[i];
+            uint32_t t2 = (rot(v[0], 2) ^ rot(v[0], 13) ^ rot(v[0], 22)) + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]));
+            for (int k = 7; k > 0; k--) v[k] = v[k - 1];
+            v[4] += t1; v[0] = t1 + t2;
+        }
+        for (int k = 0; k < 8; k++) h[k] += v[k];
+    };
+    std::vector<uint8_t> buf(256 * 1024 + 128); uint64_t total = 0; size_t n;
+    for (;;) {
+        n = std::fread(buf.data(), 1, 256 * 1024, f); total += n;
+        if (n < 256 * 1024) break;
+        for (size_t i = 0; i < n; i += 64) bloque(&buf[i]);
+        if (leidos) leidos(total);
+    }
+    bool mal = std::ferror(f) != 0; std::fclose(f); if (mal) return "";
+    buf[n++] = 0x80; while (n % 64 != 56) buf[n++] = 0;
+    for (int k = 7; k >= 0; k--) buf[n++] = (uint8_t)(total * 8 >> (8 * k));
+    for (size_t i = 0; i < n; i += 64) bloque(&buf[i]);
+    char o[65]; for (int k = 0; k < 8; k++) std::snprintf(o + 8 * k, 9, "%08x", (unsigned)h[k]);
+    return o;
+}
+
+static const VersionSteam kVersiones[] = {
+    {"1.2.4.6", "6049421", 52329556, "73d2e0b439f445a74f33411b09a13a01f7de50a58765f3e06a3f867560356d2e",
+     14870528, "866d17df7f00819d99fe1954fcf6e47c223483c50aa116a17683bc49e2a291f0"}};
+static const char* const kExe = "/touhou_luna_nights.exe";
+
+std::string steamVersion(const std::string& gameDir) {
+    const std::string p = gameDir + kExe; const uint64_t t = fileSize(p);
+    for (auto& v : kVersiones) if (t == v.tamExe) return std::string(v.version) + " (build " + v.build + ")";
+    std::string r; FILE* f = std::fopen(p.c_str(), "rb"); if (!f) return r;   // otra: el propio juego la lleva escrita ("VER 1.2.4.6")
+    std::vector<char> b(256 * 1024 + 32); size_t cola = 0, n;
+    while (r.empty() && (n = std::fread(&b[cola], 1, 256 * 1024, f)) > 0) {
+        n += cola;
+        for (size_t i = 0; i + 20 < n; i++) if (b[i] == 'V' && !std::memcmp(&b[i], "VER ", 4) && b[i + 4] >= '0' && b[i + 4] <= '9') {
+            size_t k = i + 4; while (k < n && k < i + 20 && ((b[k] >= '0' && b[k] <= '9') || b[k] == '.')) k++;
+            if (k < n && !b[k]) { r.assign(&b[i + 4], k - i - 4); break; }
+        }
+        cola = std::min<size_t>(n, 24); std::memmove(b.data(), &b[n - cola], cola);
+    }
+    std::fclose(f); return r;
+}
+
+bool checkOriginals(const std::string& gameDir, const ConvertProgress& progress, std::string& err) {
+    std::string falta;
+    for (const char* n : {"/data.win", kExe}) if (!fileExists(gameDir + n)) falta += std::string("\n- ") + (n + 1);
+    if (!fileExists(gameDir + "/data/bgm00.ogg")) falta += "\n- la carpeta data";
+    if (!falta.empty()) { err = "Falta copiar de tu carpeta de Steam:" + falta; return false; }
+    const uint64_t td = fileSize(gameDir + "/data.win"), te = fileSize(gameDir + kExe);
+    for (auto& v : kVersiones) if (td == v.tamDatos && te == v.tamExe) {
+        auto avisa = [&](uint64_t l) { if (progress) progress("Comprobando tu copia del juego", (float)l / (float)(td + te)); };
+        if (sha256File(gameDir + "/data.win", avisa) == v.shaDatos && sha256File(gameDir + kExe, [&](uint64_t l) { avisa(td + l); }) == v.shaExe) return true;
+    }
+    const std::string hay = steamVersion(gameDir), una = kVersiones[0].version;
+    err = "Los archivos del juego estan incompletos o son de otra version.\nHace falta la de Steam " + una + " (build " + kVersiones[0].build + ").";
+    if (!hay.empty() && hay.compare(0, una.size(), una) != 0) err += "\nLa tuya es la " + hay + ".";
+    return false;
+}
+
 bool convertGame(const std::string& dataWin, const std::string& srcGameDir, const std::string& outDir,
                  const ConvertProgress& progress, std::string& err) {
     auto prog = [&](const char* what, float f) { if (progress) progress(what, f); };
@@ -289,11 +362,6 @@ bool convertGame(const std::string& dataWin, const std::string& srcGameDir, cons
     if (FILE* m = std::fopen((vsdata + "/convirtiendo").c_str(), "wb")) { std::fputs("1", m); std::fclose(m); }
 
     prog("Leyendo data.win (codigo, sprites, rooms...)", 0.0f);
-    if (!convertVsd(dataWin, vsdata, err)) return false;
-    prog("Datos del juego listos", 0.03f);
-
-    if (!convertVsdTextures(dataWin, vsdata + "/tex", progress, 0.03f, 0.75f, err)) return false;
-
     // imagenes externas data_*/ *.png -> *.png.vdx junto al original (tamano potencia de dos)
     std::vector<std::string> pngs; uint64_t total = 0;
     if (DIR* d = opendir(srcGameDir.c_str())) {
@@ -312,12 +380,16 @@ bool convertGame(const std::string& dataWin, const std::string& srcGameDir, cons
         closedir(d);
     }
     std::sort(pngs.begin(), pngs.end());
+    // reparto de la barra segun lo que tarda cada parte en la Vita
+    const float fVsd = 0.25f, fTex = pngs.empty() ? 1.f : 0.75f;
+    if (!convertVsd(dataWin, vsdata, progress, 0, fVsd, err)) return false;
+    if (!convertVsdTextures(dataWin, vsdata + "/tex", progress, fVsd, fTex, err)) return false;
     uint64_t done = 0;
     for (size_t i = 0; i < pngs.size(); i++) {
         const std::string& src = pngs[i];
         std::string dst = src + ".vdx";
         std::string label = "Imagenes del juego " + std::to_string(i + 1) + "/" + std::to_string(pngs.size());
-        prog(label.c_str(), 0.75f + 0.25f * (total ? (float)done / (float)total : 1.f));
+        prog(label.c_str(), fTex + (1 - fTex) * (total ? (float)done / (float)total : 1.f));
         if (!fileExists(dst)) {
             FILE* f = std::fopen(src.c_str(), "rb");
             if (!f) { err = "no se puede leer " + src; return false; }

@@ -1,12 +1,13 @@
-// Plataforma PS Vita: vitaGL, SceCtrl (como mando XInput para el juego), SceAudioOut, datos en ux0:data/valdis.
+// Plataforma PS Vita: vitaGL, SceCtrl (como mando XInput para el juego), SceAudioOut, datos en ux0:data/lunanights.
 //
-//   ux0:data/valdis/vsdata/   game.vsd + tex/ + snd/   (generado en PC con tools/build_vsdata.py)
-//   ux0:data/valdis/game/     data_1/ data_2/ data_5/ music_*.ogg  (copiados de tu carpeta de Steam)
-//   ux0:data/valdis/save/     partidas (.ini) y vsrunner.log
+//   ux0:data/lunanights/game/     tu carpeta de Steam: data.win, touhou_luna_nights.exe y data/
+//   ux0:data/lunanights/vsdata/   datos preparados desde game/ en el primer arranque (o en el PC con vsconv)
+//   ux0:data/lunanights/save/     partidas y vsrunner.log
 //
 // Controles (mando del juego): Cruz=face1 Circulo=face2 Cuadrado=face3 Triangulo=face4, L/R fisicos = L2/R2
 // (gatillos), panel trasero izquierda/derecha = L1/R1 (hombros), Select/Start, cruceta y stick izquierdo.
 extern "C" int xl_rapidas; namespace gfx { extern bool gCopiaHilo; } namespace vs { extern bool gPuente, gDirecta; extern int gPuntos, gSalto, gSuelo, gRecorte, gColC; extern bool gFiltroC, gNativos; }   // yyc.cpp: atajos de RValue
+#include <psp2/appmgr.h>
 #include <psp2/audioout.h>
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
@@ -29,6 +30,7 @@ extern "C" int xl_rapidas; namespace gfx { extern bool gCopiaHilo; } namespace v
 #include "sysmutex.h"
 #include <pthread.h>
 #include "convert.h"
+#include "carga.h"
 #include "runtime.h"
 namespace vs { void guionMando(Game& g, const std::string& dir); }   // fn_gms1.cpp
 #include "bgio.h"
@@ -78,7 +80,7 @@ static void showError(const std::string& msg) {
 }
 
 // Primer arranque: convierte los archivos originales de Steam (data.win, imagenes) a los datos del runner.
-// Corre en un hilo; el principal mantiene viva la barra de progreso nativa del sistema.
+// Corre en un hilo; el principal ensena la pantalla de carga.
 struct ConvJob {
     vs::SysMutex mx; std::string what = "Iniciando..."; float frac = 0; bool done = false, ok = false;
     std::string err;
@@ -93,52 +95,77 @@ static void* convThread(void* p) {
     return nullptr;
 }
 
-// trabajo largo en un hilo con la barra de progreso nativa del sistema (conversion, recompresion de texturas)
-static bool runJob(const char* kTitle, std::function<bool(const vs::ConvertProgress&, std::string&)> work, std::string& err) {
-    static ConvJob job;
-    { vs::SysLock lk(job.mx); job.what = "Iniciando..."; job.frac = 0; job.done = job.ok = false; job.err.clear(); }
-    job.work = std::move(work);
-    SceMsgDialogProgressBarParam pb{};
-    pb.barType = SCE_MSG_DIALOG_PROGRESSBAR_TYPE_PERCENTAGE;
-    pb.msg = (const SceChar8*)kTitle;
-    SceMsgDialogParam param; sceMsgDialogParamInit(&param);
-    param.mode = SCE_MSG_DIALOG_MODE_PROGRESS_BAR; param.progBarParam = &pb;
-    bool dlg = sceMsgDialogInit(&param) >= 0;
+static void bootMark(const char* s);
+// Pantalla de carga (carga.cpp): una textura a pantalla completa. Se usa antes de gfx::init, asi que lleva su propio GL.
+static struct { GLuint tex = 0; std::vector<uint8_t> px; carga::Estado e; } gCarga;
+static void cargaAbre(const std::string& version) {
+    carga::abrir("app0:carga.png", "app0:fuentes/Jersey_15.ttf");
+    gCarga.e = carga::Estado(); if (!version.empty()) gCarga.e.version = "Steam " + version;
+    glGenTextures(1, &gCarga.tex);
+}
+static void cargaPinta() {   // compone y ensena
+    carga::pinta(gCarga.e, gCarga.px); if (gCarga.px.empty()) return;
+    glBindTexture(GL_TEXTURE_2D, gCarga.tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, carga::W, carga::H, 0, GL_RGBA, GL_UNSIGNED_BYTE, gCarga.px.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+}
+static void cargaMuestra(GLboolean dialogo = GL_FALSE) {
+    static const float v[8] = {-1, 1, 1, 1, -1, -1, 1, -1}, t[8] = {0, 0, 1, 0, 0, 1, 1, 1};
+    glViewport(0, 0, carga::W, carga::H); glMatrixMode(GL_PROJECTION); glLoadIdentity(); glMatrixMode(GL_MODELVIEW); glLoadIdentity();
+    glClearColor(0.05f, 0.05f, 0.1f, 1); glClear(GL_COLOR_BUFFER_BIT);
+    if (!gCarga.px.empty()) {
+        glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, gCarga.tex); glColor4f(1, 1, 1, 1);
+        glEnableClientState(GL_VERTEX_ARRAY); glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        glVertexPointer(2, GL_FLOAT, 0, v); glTexCoordPointer(2, GL_FLOAT, 0, t); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glDisableClientState(GL_VERTEX_ARRAY); glDisableClientState(GL_TEXTURE_COORD_ARRAY); glDisable(GL_TEXTURE_2D);
+    }
+    vglSwapBuffers(dialogo);
+}
+static void cargaCierra() { glFinish(); if (gCarga.tex) glDeleteTextures(1, &gCarga.tex); gCarga.tex = 0; std::vector<uint8_t>().swap(gCarga.px); carga::cerrar(); }
 
+// trabajo largo en un hilo; el principal ensena la pantalla de carga con el avance
+static bool runJob(const char* kTitle, const char* aviso, std::function<bool(const vs::ConvertProgress&, std::string&)> work, std::string& err) {
+    static ConvJob job;
+    { vs::SysLock lk(job.mx); job.what = ""; job.frac = 0; job.done = job.ok = false; job.err.clear(); }
+    job.work = std::move(work);
     pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 1024 * 1024);
     pthread_t th;
-    if (pthread_create(&th, &at, convThread, &job) != 0) { if (dlg) sceMsgDialogTerm(); err = "no se pudo crear el hilo de conversion"; return false; }
-    std::string lastWhat; int lastPct = -1;
+    if (pthread_create(&th, &at, convThread, &job) != 0) { err = "no se pudo crear el hilo de conversion"; return false; }
+    gCarga.e.titulo = kTitle; gCarga.e.aviso = aviso; int lastPct = -1;
     for (;;) {
         std::string what; float frac; bool done;
         { vs::SysLock lk(job.mx); what = job.what; frac = job.frac; done = job.done; }
         if (done) break;
-        int pct = (int)(frac * 100.f);
-        if (dlg) {
-            if (pct != lastPct) { sceMsgDialogProgressBarSetValue(SCE_MSG_DIALOG_PROGRESSBAR_TARGET_BAR_DEFAULT, pct); lastPct = pct; }
-            if (what != lastWhat) {
-                std::string m = std::string(kTitle) + "\n\n" + what;
-                sceMsgDialogProgressBarSetMsg(SCE_MSG_DIALOG_PROGRESSBAR_TARGET_BAR_DEFAULT, (const SceChar8*)m.c_str());
-                lastWhat = what;
-            }
-        }
+        const int pct = (int)(frac * 100.f);
+        if (pct != lastPct || what != gCarga.e.paso) { lastPct = pct; gCarga.e.paso = what; gCarga.e.fraccion = frac; cargaPinta();
+            static std::string ant; const std::string fase = what.substr(0, what.find(' ')); if (fase != ant) { ant = fase; bootMark(what.c_str()); } }
         sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND);
         sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_OLED_OFF);
-        glClearColor(0.05f, 0.05f, 0.1f, 1); glClear(GL_COLOR_BUFFER_BIT); vglSwapBuffers(GL_TRUE);
+        cargaMuestra();
     }
     pthread_join(th, nullptr);
-    if (dlg) {
-        sceMsgDialogClose();
-        while (sceMsgDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING) { glClear(GL_COLOR_BUFFER_BIT); vglSwapBuffers(GL_TRUE); }
-        sceMsgDialogTerm();
-    }
+    gCarga.e.paso.clear(); gCarga.e.fraccion = -1;
     err = job.err;
     return job.ok;
 }
 
-static bool runConversion(const std::string& root, const std::string& gameDir, std::string& err) {
-    return runJob("Preparando los datos del juego a partir de tus archivos de Steam.\nSolo se hace la primera vez; puede tardar unos minutos.\nNo cierres la aplicacion.",
-                  [root, gameDir](const vs::ConvertProgress& p, std::string& e) { return vs::convertGame(gameDir + "/data.win", gameDir, root, p, e); }, err);
+static std::string gConversionMsg;   // se anota cuando el registro ya esta abierto
+// Si no hay datos convertidos (o la conversion se corto), los prepara desde la copia de Steam que haya en game/.
+static bool prepararDatos(const std::string& salida, const std::string& gameDir, std::string& err) {
+    const std::string vsd = salida + "/vsdata"; SceIoStat st;
+    const bool hay = sceIoGetstat((vsd + "/game.vsd").c_str(), &st) >= 0, cortada = sceIoGetstat((vsd + "/convirtiendo").c_str(), &st) >= 0;
+    if (hay && !cortada) return true;
+    uint64_t tot = 0, libre = 0; const uint64_t pide = 80ull << 20;   // los datos ocupan ~40 MB
+    if (sceAppMgrGetDevInfo("ux0:", &tot, &libre) >= 0 && libre < pide) { err = "Hacen falta 80 MB libres en ux0: y quedan " + std::to_string(libre >> 20) + "."; return false; }
+    const uint64_t t0 = sceKernelGetProcessTimeWide(); uint64_t t1 = t0;
+    bool ok = runJob("Preparando los datos del juego", "Solo la primera vez. No cierres la aplicación.",
+        [&](const vs::ConvertProgress& p, std::string& e) {
+            const float c = 0.15f;   // parte de la barra para la comprobacion
+            if (!vs::checkOriginals(gameDir, [&](const char* w, float f) { p(w, c * f); }, e)) return false;
+            t1 = sceKernelGetProcessTimeWide();
+            return vs::convertGame(gameDir + "/data.win", gameDir, salida, [&](const char* w, float f) { p(w, c + (1 - c) * f); }, e); }, err);
+    if (ok) gConversionMsg = "[datos] preparados en la Vita: comprobar " + std::to_string((t1 - t0) / 1000) + " ms, convertir " + std::to_string((sceKernelGetProcessTimeWide() - t1) / 1000) + " ms";
+    return ok;
 }
 
 namespace vs { extern bool gProfPhaseOnly; extern bool gProfLight; }
@@ -416,11 +443,31 @@ int main(int, char**) {
         // los tamanos de textura y luego Game::init lo volvia a leer: ~8 s de mas en el arranque)
         GameData& tmp = game.d;
         vs::gVsdClock = []() { return sceKernelGetProcessTimeWide() / 1000.0; };
-        bootMark("leyendo game.vsd");
-        if (!tmp.load(dataDir + "/game.vsd", err)) {
-            showError("No se encuentran los datos del juego.\n\nCopia vsdata (preparado en el PC) a\nux0:data/lunanights/vsdata/\n\n(" + err + ")");
+        cargaAbre(vs::steamVersion(gameDir)); bootMark("imagen de carga leida");
+        gCarga.e.titulo = "Cargando..."; cargaPinta(); bootMark("compuesta"); cargaMuestra(); bootMark("en pantalla");
+        std::string salida = root;
+        if (vs::testFileExists(saveDir, "convprueba")) { salida = root + "/conv_prueba"; dataDir = salida + "/vsdata"; }   // prueba: convierte y juega desde una carpeta aparte
+        if (!prepararDatos(salida, gameDir, err)) {
+            showError(err + "\n\nCopia el contenido de\nSteam/steamapps/common/Touhou Luna Nights\na ux0:data/lunanights/game/");
             sceKernelExitProcess(0); return 0;
         }
+        gCarga.e.titulo = "Cargando..."; gCarga.e.aviso.clear(); cargaPinta(); cargaMuestra();
+        if (salida != root) if (FILE* f = std::fopen((saveDir + "/conv_sumas.txt").c_str(), "wb")) {   // prueba: huella de cada archivo, para compararlo con el PC
+            for (const char* sub : {"", "tex/", "snd/"}) {
+                std::vector<std::string> n; SceUID d = sceIoDopen((dataDir + "/" + sub).c_str()); SceIoDirent e{};
+                while (d >= 0 && sceIoDread(d, &e) > 0) if (!SCE_S_ISDIR(e.d_stat.st_mode)) n.push_back(e.d_name);
+                if (d >= 0) sceIoDclose(d);
+                std::sort(n.begin(), n.end());
+                for (auto& x : n) std::fprintf(f, "%s  %s%s\n", vs::sha256File(dataDir + "/" + sub + x, nullptr).c_str(), sub, x.c_str());
+            }
+            std::fclose(f);
+        }
+        bootMark("leyendo game.vsd");
+        if (!tmp.load(dataDir + "/game.vsd", err)) {
+            showError("Los datos preparados no se pueden leer.\n\nBorra la carpeta ux0:data/lunanights/vsdata\ny abre el juego para prepararlos otra vez.\n\n(" + err + ")");
+            sceKernelExitProcess(0); return 0;
+        }
+        cargaCierra();
         // texturas DXT (.vdx): ~190 MB todas; el resto de la memoria de vitaGL queda para buffers
         gfx::init(dataDir + "/tex", (size_t)96 * 1024 * 1024);   // Luna Nights: con 156 MB (los de Valdis) no se expulsaba nada y al pasar de stage01 a stage02 se acababa la memoria de vitaGL y el juego se colgaba; stage02 sola usa ~93 MB
         for (size_t i = 0; i < tmp.textures.size(); i++) gfx::setPageSize((int)i, tmp.textures[i].w, tmp.textures[i].h);
@@ -431,6 +478,7 @@ int main(int, char**) {
     { SceIoStat sst; if (sceIoGetstat((saveDir + "/sinatajos").c_str(), &sst) >= 0) vs::gYycSinAtajos = true; }   // atajos nativos desactivados (comparar)
     if (vs::testFileExists(saveDir, "sincachefog")) setenv("VS_SINCACHEFOG", "1", 1);   // comparar: barreras de jefe sin repetir los quads grabados
     game.in.gpConnected = true;   // antes de crear la primera sala: el juego mira si hay mando solo al arrancar
+    vs::gSteamVer = vs::steamVersion(gameDir); if (vs::testFileExists(saveDir, "sininicial")) vs::gInicial = false;
     vs::gYycExe = gameDir + "/touhou_luna_nights.exe";   // solo se leen sus datos (.rdata y .data)
     if (vs::testFileExists(saveDir, "sinrapidas")) audio::gListaSonidos = false;   // antes de audioInit
     if (vs::testFileExists(saveDir, "sinfiltroc")) { vs::gFiltroC = false; logf("[prueba] cuchillos con la lista de choques completa\n"); }
@@ -440,6 +488,7 @@ int main(int, char**) {
     if (vs::testFileExists(saveDir, "sincolc")) { vs::gColC = 0; logf("[prueba] collision_c (cuchillos) por el codigo original\n"); }
     if (vs::testFileExists(saveDir, "det")) { game.det = true; game.detSeed = 7; }   // pruebas: azar del juego fijo (como --det 7 en PC) para comparar medidas
     if (!game.init(dataDir, gameDir, saveDir, err)) { showError("Error al iniciar: " + err); bgio::flush(); sceKernelExitProcess(0); return 0; }
+    if (!gConversionMsg.empty()) vs::logf("%s%c", gConversionMsg.c_str(), 10);
     if (!gRespaldoMsg.empty()) vs::logf("%s%c", gRespaldoMsg.c_str(), 10);
     if (gPideMHz == 444) logf("[prueba] se piden 444 MHz: CPU a %d MHz\n", gArmMHz);
     logf("[sistema] CPU %d MHz, GPU %d MHz | DMR: %s | 4.o nucleo: %s | memoria vitaGL libre: VRAM %u MB, RAM %u MB, phycont %u MB, total %u MB\n",

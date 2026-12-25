@@ -14,6 +14,7 @@ namespace vs { void geomTouchObj(int obj); extern uint64_t gGeomEpoch; extern bo
 #include <SDL_opengl.h>
 #include <cstring>
 #include <fstream>
+#include "convert.h"
 #include <array>
 #include <vector>
 #include <utility>
@@ -209,6 +210,7 @@ int main(int argc, char** argv) {
     if (detSeed >= 0) { game.det = true; game.detSeed = (uint32_t)detSeed; }
     vs::gLangDirs = {saveDir + "/../lang", "lang"};   // traduccion: junto a las partidas o en la carpeta lang del repo
     game.in.gpConnected = SDL_NumJoysticks() > 0 || std::getenv("VS_FAKEPAD");   // el juego mira si hay mando solo al arrancar
+    vs::gSteamVer = vs::steamVersion(gameDir);
     if (!game.init(dataDir, gameDir, saveDir, err)) { std::printf("error: %s\n", err.c_str()); return 1; }
     vs::gFontOpen = pcFontOpen; vs::gFontGlyph = pcFontGlyph;
     vs::debugTourInit(game, saveDir);   // save/tour.txt, stress.txt, godmode

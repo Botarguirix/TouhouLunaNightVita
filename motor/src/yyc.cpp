@@ -1174,8 +1174,64 @@ std::string yycPeorEvento(bool limpia) {
 // Recorte (regla: se pueden recortar efectos, con interruptor): el fondo de stage06 dibuja 30 haces de ~36 lineas; se dibuja
 // uno de cada dos (Draw no cambia el estado: comprobado en PC). VS_RECORTE=0 o save/sinrapidas: completo.
 int gRecorte = 1;
+// Pantalla inicial (objeto on_game): en el port solo se eligen volumen general e idioma. La resolucion y el vsync son fijos, asi
+// que no se ensenan. Arriba/abajo elige la fila; izquierda/derecha la cambia; cualquier boton empieza. La logica sigue siendo la
+// del juego: solo se le esconde la cruceta. VS_INICIAL=0 o save/sininicial: la original.
+bool gInicial = true; std::string gSteamVer;
+bool yycInstSetN(Instance* i, const std::string& n, double v); bool yycInstGetN(Instance* i, const std::string& n, double& v);
+static int gIniFila = 0;   // 0 volumen, 1 idioma
+static Instance* iniMando() { for (auto& p : G->insts) if (p && p->alive && p->obj == 2) return p.get(); return nullptr; }   // obj2: input_task
+static double iniVar(Instance* i, const char* n) { double v = 0; yycInstGetN(i, n, v); return v; }
+static void iniPaso(int fn, Instance* s) {
+    static int izq = 0, der = 0; static const char* n[4] = {"button_up_count", "button_down_count", "button_left", "button_right"}; double v[4] = {0, 0, 0, 0};
+    Instance* m = iniMando(); const bool quieto = iniVar(s, "goto") != 0; double idioma = 0;
+    if (iniVar(s, "count") >= 1) yycInstSetN(s, "select_v", 3);   // pantalla completa, tambien en config.ini
+    if (m) {
+        for (int k = 0; k < 4; k++) v[k] = iniVar(m, n[k]);
+        if (!quieto && (v[0] == 1 || v[1] == 1)) gIniFila ^= 1;
+        izq = v[2] ? izq + 1 : 0; der = v[3] ? der + 1 : 0;
+        if (!quieto && gIniFila == 1 && yycGlobalGetN("language", idioma)) {
+            auto toca = [](int c) { return c == 1 || (c >= 30 && c % 12 == 0); };
+            const int d = (toca(der) ? 1 : 0) - (toca(izq) ? 1 : 0); if (d) yycGlobalSetN("language", ((int)idioma + d + 6) % 6);
+        }
+        for (int k = 0; k < (gIniFila == 1 ? 4 : 2); k++) yycInstSetN(m, n[k], 0);
+    }
+    uint32_t a[2] = {guestOf(s), guestOf(s)}; gCtx.push_back({s, s}); runFn(fn, a, 2); gCtx.pop_back();
+    if (m && m->alive) for (int k = 0; k < (gIniFila == 1 ? 4 : 2); k++) yycInstSetN(m, n[k], v[k]);
+}
+static bool iniDibuja(Instance* s) {
+    Game& g = *G; double fuente = 0, vol = 0, idi = 0, china = 0; yycGlobalGetN("steam_china", china);
+    if (china || !yycGlobalGetN("font7", fuente) || !yycGlobalGetN("sound", vol) || !yycGlobalGetN("language", idi)) return false;
+    static const char* kIdioma[6] = {"JAPANESE", "ENGLISH", "CHINESE", "KOREAN", "FRENCH", "GERMAN"};
+    const uint32_t N = 0, B = 0xFFFFFF; const int f0 = g.fontCur, h0 = g.drawHalign; if (fuente < 1000) return false; g.fontCur = (int)fuente - 1000;
+    auto caja = [](float x1, float y1, float x2, float y2, uint32_t c) { float xy[8] = {x1, y1, x2, y1, x2, y2, x1, y2}, uv[8] = {0}; uint32_t c4[4] = {c, c, c, c}; gfx::quad(-1, xy, uv, c4, 1); };
+    auto pon = [&](double x, double y, const std::string& t, int al, uint32_t c) { g.drawHalign = al; g.drawText(x, y, t, 1, 1, 0, c, c, c, c, 1, -1, -1); };
+    g.drawSpriteFrame(681, 0, 0, 0, 1, 1, 0, B, 1);
+    const int v = (int)std::max(0.0, std::min(100.0, vol));
+    const char* nom[2] = {"SOUND VOLUME", "LANGUAGE"}; const std::string val[2] = {"[ " + std::to_string(v) + " ]", std::string("[ ") + kIdioma[((int)idi % 6 + 6) % 6] + " ]"};
+    const float y[2] = {120, 172};
+    for (int k = 0; k < 2; k++) {
+        const bool sel = gIniFila == k; if (sel) caja(180, y[k] - 3, 460, y[k] + 11, N);
+        pon(186, y[k], nom[k], 0, sel ? B : N); pon(410, y[k], val[k], 1, sel ? B : N);
+    }
+    caja(180, 137, 460, 147, N); caja(182, 139, 458, 145, B); caja(182, 139, 182 + 276 * v / 100.f, 145, N);
+    pon(320, 206, "[UP][DOWN] SELECT   [LEFT][RIGHT] CHANGE", 1, N);
+    if (!gSteamVer.empty()) pon(40, 296, "STEAM VER " + gSteamVer.substr(0, gSteamVer.find(' ')), 0, N);
+    const bool luz = iniVar(s, "anim_count") >= 20; caja(440, 291, 601, 305, N); if (!luz) caja(441, 292, 600, 304, B);
+    pon(520, 295, "PRESS ANY BUTTON", 1, luz ? B : N);
+    g.fontCur = f0; g.drawHalign = h0; return true;
+}
+static bool inicial(int fn, Instance* s) {
+    static int fp = -2, fd = -2;
+    if (fp == -2) { fp = fd = -1; if (const char* e = getenv("VS_INICIAL")) gInicial = atoi(e) != 0;
+        for (int k = 0; k < XL_N; k++) { if (!strcmp(XL_NAME[k], "gml_Object_on_game_Step_0")) fp = k; if (!strcmp(XL_NAME[k], "gml_Object_on_game_Draw_0")) fd = k; } }
+    if (!gInicial || !s || (fn != fp && fn != fd)) return false;
+    if (fn == fd) return iniDibuja(s);
+    iniPaso(fn, s); return true;
+}
 Value yycCall(Game&, int fn, Ctx& x, Value* args, int argc) {
     if (fn < 0 || fn >= XL_N) return Value();
+    if (!gDepth && inicial(fn, x.self)) return Value();
     { static int fl = -2; if (fl == -2) { fl = -1; for (int k = 0; k < XL_N; k++) if (!strcmp(XL_NAME[k], "gml_Object_stage06_back_line2_Draw_0")) fl = k; }
       static unsigned turno = 0; if (gRecorte && fn == fl && !gDepth && (turno++ & 1)) return Value(); }   // 30 por fotograma: siempre los mismos
 #ifndef __vita__

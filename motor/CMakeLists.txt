@@ -32,7 +32,7 @@ set(CORE_SRC
     src/vsd.cpp src/vm.cpp src/runtime.cpp
     src/fn_core.cpp src/fn_draw.cpp src/fn_audio.cpp src/particles.cpp
     src/gfx.cpp src/audio.cpp src/bgio.cpp
-    src/convert.cpp src/convert_vsd.cpp src/stbimpl.cpp src/debugtour.cpp src/lang.cpp src/bossrush.cpp src/logros.cpp src/vaot.cpp
+    src/carga.cpp src/convert.cpp src/convert_vsd.cpp src/stbimpl.cpp src/debugtour.cpp src/lang.cpp src/bossrush.cpp src/logros.cpp src/vaot.cpp
     src/yyc.cpp src/fn_momo.cpp src/fn_gms1.cpp src/fn_gms2.cpp src/fn_luna.cpp)
 
 # logica del juego traducida de x86 a C (tools/mixta/xlpe.py): deriva del juego, solo en work/
@@ -87,15 +87,32 @@ if(VITA)
     if(EXISTS ${SCE_ART}/controles.png AND EXISTS ${SCE_ART}/controles_txt.png)   # ficha de controles del menu del juego (960x544)
         set(FICHA FILE ${SCE_ART}/controles.png controles.png FILE ${SCE_ART}/controles_txt.png controles_txt.png)
     endif()
+    if(EXISTS ${SCE_ART}/carga.png)   # imagen de la pantalla de carga (960x544); sin ella, un degradado
+        list(APPEND FICHA FILE ${SCE_ART}/carga.png carga.png)
+    endif()
+    # letras libres (OFL) dentro del VPK, con sus licencias (sin espacios en el nombre)
+    set(LETRAS)
+    file(GLOB TTFS ${CMAKE_SOURCE_DIR}/../fuentes/*.ttf)
+    foreach(t ${TTFS})
+        get_filename_component(n ${t} NAME)
+        list(APPEND LETRAS FILE ${t} fuentes/${n})
+    endforeach()
+    file(GLOB OFLS ${CMAKE_SOURCE_DIR}/../fuentes/licencias/*.txt)
+    foreach(t ${OFLS})
+        get_filename_component(n ${t} NAME)
+        string(REPLACE " " "_" n ${n})
+        configure_file(${t} ${CMAKE_BINARY_DIR}/licencias/${n} COPYONLY)
+        list(APPEND LETRAS FILE ${CMAKE_BINARY_DIR}/licencias/${n} fuentes/licencias/${n})
+    endforeach()
     if(EXISTS ${SCE_ART}/icon0.png)
         vita_create_vpk(vsvita.vpk ${VITA_TITLEID} eboot.bin VERSION ${VITA_VERSION} NAME ${VITA_APP_NAME}
             FILE ${SCE_ART}/icon0.png sce_sys/icon0.png
             FILE ${SCE_ART}/pic0.png sce_sys/pic0.png
             FILE ${SCE_ART}/livearea/contents/bg.png sce_sys/livearea/contents/bg.png
             FILE ${SCE_ART}/livearea/contents/startup.png sce_sys/livearea/contents/startup.png
-            FILE ${CMAKE_SOURCE_DIR}/vita/sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml ${FICHA})
+            FILE ${CMAKE_SOURCE_DIR}/vita/sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml ${FICHA} ${LETRAS})
     else()
-        vita_create_vpk(vsvita.vpk ${VITA_TITLEID} eboot.bin VERSION ${VITA_VERSION} NAME ${VITA_APP_NAME})
+        vita_create_vpk(vsvita.vpk ${VITA_TITLEID} eboot.bin VERSION ${VITA_VERSION} NAME ${VITA_APP_NAME} ${LETRAS})
     endif()
 elseif(NOT VS_TOOLS_ONLY)
     find_package(SDL2 REQUIRED)

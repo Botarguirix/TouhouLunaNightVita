@@ -1,6 +1,6 @@
 # Touhou Luna Nights PS Vita · ROADMAP
 
-Actualizado: 25-12-2026. Última build en la .75: 24-12 (release v0.4.0). Última medida del recorrido de 156 puntos: 25-12 (versión 100, **a 500 MHz**; falta a 444). Jefes: 25-12, en la .79 (versión 97).
+Actualizado: 25-12-2026. Última build en la .75: 25-12 (versión 100, release v0.5.0). Última medida del recorrido de 156 puntos: 25-12 (versión 100 a 500 MHz en la .75; compilación posterior a **444 MHz** en la .79). Jefes: 25-12, en la .79 (versión 97).
 Cómo funciona: [PUENTE_YYC.md](../PUENTE_YYC.md) · Viabilidad: [VIABILIDAD_LUNA_NIGHTS.md](../VIABILIDAD_LUNA_NIGHTS.md) · Reglas y lecciones comunes: `D:\Proyectos\_VitaComun` (01 arranque, 05 rendimiento, 09 errores, 12 Momodora).
 
 **Leyenda:** ✅ visto en la Vita · 🟡 hecho sin verificar en la Vita · 🔶 en curso · ⬜ sin empezar · ⏸️ aparcado · ⚠️ estimación o hipótesis.
@@ -21,7 +21,7 @@ Las medidas son a 444 MHz de CPU y 222 MHz de GPU, salvo el recorrido del 25-12 
 | 0 · Viabilidad | ✅ | – |
 | 1 · Primer escenario en la Vita | 🔶 | Vencer al primer jefe en partida real, parada del tiempo en la consola, oír la música |
 | 2 · Todo el juego en PC | 🔶 | Eventos raros y funciones que falten |
-| 3 · Todo el juego en la Vita | 🔶 | Repetir el recorrido a 444 MHz en la .79 |
+| 3 · Todo el juego en la Vita | 🔶 | Velocidad: ✅ 156 puntos y nueve jefes a 444 MHz. Falta vigilar los parones sueltos al dibujar |
 | 4 · Partida completa y estabilidad | ⬜ | Partida entera y 60 minutos seguidos |
 | 5 · Publicación | 🟡 | Decidir atajos y trucos; hacer público el repositorio |
 
@@ -132,6 +132,10 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 
 - Repositorio con motor y herramientas; cada usuario genera su versión desde su copia legal. Nada del juego ni código traducido (`guias/ESTRUCTURA_REPOS.md`).
 - ✅ Convertidor (`CONVERTIR.bat`) y `docs/COMPILAR.md`. En una copia limpia: `eboot.bin` y datos idénticos byte a byte; ese VPK instalado y arrancado en la .75 (24-12). Sin probar en un PC sin herramientas.
+- ✅ **La Vita prepara los datos en el primer arranque** desde `game/data.win` (25-12, .75 a 500 MHz): comprueba la versión (SHA-256) y convierte, **unos 80 s en total** (125 antes de agrandar los tampones de lectura y escritura). Los 241 archivos son idénticos a los del PC, también tras cortar la conversión a los 51 s (ninguna textura hecha) y a los 100 s (22 de 35). Las 15 letras de MODS van en el VPK. Los iconos de logros siguen siendo opcionales. `save/convprueba` lo hace en `conv_prueba/`, sin tocar `vsdata/`.
+- ✅ **Pantalla de carga con imagen y versión de Steam** (pedido del usuario, 25-12; estándar en `_VitaComun` 26): `motor/src/carga.cpp`; la imagen es `motor/vita/sce_sys_personal/carga.png` (fuera de git). La versión sale de la tabla `kVersiones` de `convert.cpp`. Vista en la .75, al convertir y en un arranque normal.
+- ✅ **Pantalla inicial solo con volumen e idioma** (pedido del usuario, 25-12): resolución y vsync fijos. En PC: se guardan los dos, el juego sigue igual después y los diálogos se ven en inglés, coreano y alemán. En la .75, con botones simulados: volumen, fila e idioma. `save/sininicial` o `VS_INICIAL=0` vuelve a la original.
+- ⬜ La lógica (YYC, 44 MB de código) sigue en el convertidor de PC: la Vita no tiene compilador. Por estudiar: llevarla en un módulo aparte para poder compartir el VPK. Regla común: `_VitaComun/conocimiento/24`.
 - ✅ Releases solo de código (v0.4.0); el repositorio sigue privado.
 - ⬜ `docs/TESTING.md` y `docs/DATA.md`.
 - ⬜ Antes de hacerlo público: atajos que reescriben código del juego, trucos e icono del VPK convertido.
@@ -154,7 +158,7 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 ## Próximos pasos
 
 1. Usuario: jugar de partida nueva al primer jefe y decir sala o enemigo donde vaya lento.
-2. Vita: repetir el recorrido de 156 puntos a 444 MHz en la .79 (la .75 sigue a 500 aunque el juego pida 444). Antes, mirar que no quede `conversaciones*` en save/: deja los diálogos abiertos y falsea la medida.
+2. ✅ Vita: 156 puntos a 444 MHz en la .79 (25-12). Al repetirlo, mirar que no quede `conversaciones*` en save/: deja los diálogos abiertos y falsea la medida.
 3. Probar la venta de gemas, «Modo dios» e «Ir a sala».
 4. Probar el convertidor en un PC sin las herramientas instaladas.
 5. El parón suelto de 470 ms (1.17).
@@ -225,3 +229,4 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 25-12 | Siluetas (`gpu_set_fog`): borde y estela de Sakuya, golpe de los enemigos en blanco, roce en azul. PC: lógica idéntica (3250 fotogramas en stage01, 04 y 05), solo cambian esos dibujos. Vita .75, versión 98, 15 puntos: se ven y no baja la velocidad (500 MHz; en stage05 4880,1727, 60 de media con 42 fotogramas perdidos, con otro azar que en la 97) | ✅ Vita |
 | 25-12 | Medusa (`NSenemy_0_81`), agua (`water_ob`) y cascada (`wall_water_ob`) dibujadas en C++, sin recortar nada (`dibujaMedusa`, `dibujaAgua`, `dibujaCascada` en yyc.cpp; se apagan con `save/sinnativos` o `VS_NATIVOS=0`). PC: idéntico al original en los 156 puntos (lógica fotograma a fotograma y 360 imágenes; `work/tour_ab.sh`). Vita .75, a 500 MHz, recorrido completo con la versión 99 y con la 100: stage05 4880,1727 de 52 a 58 pasos/s (169 → 95 fotogramas perdidos), stage03 2960,991 de 5 perdidos a 0; en los 156 puntos, 154 a 60, ninguno por debajo de 58 y 137 sin perdidos (antes 132). stage02 8720,735 (59) es un diálogo abierto: pesa el cuadro de texto, no el combate | ✅ Vita |
 | 25-12 | Los 156 puntos en la .75 sin diálogos (versión 100, a 500 MHz, una pasada): 155 a 60 pasos/s, el otro (stage02 5840,1471) a 58 por un solo parón, 136 sin fotogramas perdidos; stage05 4880,1727 y stage02 8720,735 a 60. Lógica 2,2 ms y dibujo 4,6 ms de media. Los recorridos anteriores de hoy tenían un archivo de prueba olvidado en la consola (`conversaciones_56`) que dejaba diálogos abiertos en 20 puntos: de ahí los 9 ms de lógica de stage05 (cuadro de texto, casi 6 ms, y dos pasos por imagen) | ✅ medido |
+| 25-12 | Los 156 puntos en la .79 **a 444 MHz**, sin DMR ni cuarto núcleo, una pasada: 155 a 60 pasos/s y el otro (stage02 5840,1471) a 58; 116 sin fotogramas perdidos. stage06 llega a 60 en sus 17 puntos, pero pierde fotogramas sueltos en todos (hasta 52). Lógica 2,4 ms y dibujo 4,6 ms de media. 0 cierres; partidas restauradas | ✅ medido |
