@@ -15,12 +15,13 @@ Port personal en desarrollo. Usa los archivos de tu propia copia legal de Steam 
 
 El VPK y los datos que salen son solo para uso personal: no los compartas.
 
-## Estado (21-12-2026, medido en la Vita PCH-1101)
+## Estado: versión 1.0 (25-12-2026)
 
-- Menús, partida nueva, introducción, diálogos y las siete zonas (stage00 a stage06) funcionan en el recorrido de prueba.
-- stage00 a stage05: **60 pasos/s en los 139 puntos medidos**, sin perfilador, tal como se juega.
-- stage06: 60 pasos/s en sus 17 puntos, con el fondo animado recortado a la mitad de líneas (`VS_RECORTE=0` o `save/sinrapidas` lo dejan completo).
-- Sin probar aún: jefes, parada del tiempo y una partida jugada de verdad.
+- Menús, partida nueva, guardar y cargar, diálogos y las siete zonas (stage00 a stage06) funcionan en la Vita.
+- Escenarios, a 444 MHz, la velocidad normal de la consola: **153 de 156 puntos a 60 pasos/s y los otros tres a 59**. stage06 pierde fotogramas de dibujo sueltos.
+- Jefes: los nueve a 60 pasos/s en pruebas de 20 s (versión 97).
+- La Vita prepara los datos del juego en el primer arranque.
+- **Sin comprobar:** una partida completa de principio a fin y 60 minutos seguidos. Una vez se quedó parado al arrancar (roadmap, 1.23): si pasa, ciérralo y vuelve a abrirlo.
 
 ## Cómo está hecho
 

@@ -1,6 +1,6 @@
 # Touhou Luna Nights PS Vita · ROADMAP
 
-Actualizado: 25-12-2026. Última build en la .75: 25-12 (versión 100, release v0.5.0). Última medida del recorrido de 156 puntos: 25-12 (versión 100 a 500 MHz en la .75; compilación posterior a **444 MHz** en la .79). Jefes: 25-12, en la .79 (versión 97).
+Actualizado: 25-12-2026. Release: **v1.0.0** (25-12, solo código). Última medida del recorrido de 156 puntos: 25-12, con la precarga de texturas (1.22), a 500 MHz en la .75 y a **444 MHz** en la .79. Jefes: 25-12, en la .79 (versión 97).
 Cómo funciona: [PUENTE_YYC.md](../PUENTE_YYC.md) · Viabilidad: [VIABILIDAD_LUNA_NIGHTS.md](../VIABILIDAD_LUNA_NIGHTS.md) · Reglas y lecciones comunes: `D:\Proyectos\_VitaComun` (01 arranque, 05 rendimiento, 09 errores, 12 Momodora).
 
 **Leyenda:** ✅ visto en la Vita · 🟡 hecho sin verificar en la Vita · 🔶 en curso · ⬜ sin empezar · ⏸️ aparcado · ⚠️ estimación o hipótesis.
@@ -21,7 +21,7 @@ Las medidas son a 444 MHz de CPU y 222 MHz de GPU, salvo el recorrido del 25-12 
 | 0 · Viabilidad | ✅ | – |
 | 1 · Primer escenario en la Vita | 🔶 | Vencer al primer jefe en partida real, parada del tiempo en la consola, oír la música |
 | 2 · Todo el juego en PC | 🔶 | Eventos raros y funciones que falten |
-| 3 · Todo el juego en la Vita | 🔶 | Velocidad: ✅ 156 puntos y nueve jefes a 444 MHz. Falta vigilar los parones sueltos al dibujar |
+| 3 · Todo el juego en la Vita | 🔶 | Velocidad: ✅ 156 puntos y nueve jefes a 444 MHz. Parones por texturas resueltos (1.22). Faltan los tirones de lógica y los fotogramas perdidos de stage06 |
 | 4 · Partida completa y estabilidad | ⬜ | Partida entera y 60 minutos seguidos |
 | 5 · Publicación | 🟡 | Decidir atajos y trucos; hacer público el repositorio |
 

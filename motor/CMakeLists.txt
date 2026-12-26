@@ -60,7 +60,7 @@ endif()
 
 if(VITA)
     include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
-    set(VITA_APP_NAME "Prueba Luna Nights")
+    set(VITA_APP_NAME "Touhou Luna Nights")
     set(VITA_TITLEID "LUNA00001")
     set(VITA_VERSION "01.00")
     add_executable(vsvita ${CORE_SRC} ${AOT_SRC} src/main_vita.cpp)
