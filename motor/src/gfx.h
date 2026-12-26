@@ -85,6 +85,7 @@ void stats(int& pagesLoaded, size_t& bytes);
 extern uint64_t gVertsTotal, gDrawsTotal;
 extern std::string gShaderCacheDir;   // Vita: carpeta donde guardar los shaders compilados (vacia = sin cache)
 void preload(int page);              // pide la pagina al hilo cargador (cambio de room, objetos nuevos)
+extern bool gPrecargaSaca;
 void preloadAll();   // todas las paginas, si ocupan menos de la mitad del presupuesto
 void roomStart();                    // el siguiente frame carga ya lo visible (entrada a sala sin parpadeo)
 

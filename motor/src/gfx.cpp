@@ -607,6 +607,8 @@ static void request(int tex, Tex& t, bool urgent = false) {
     gLSema->post();
 }
 
+static std::vector<int> gSalaPag; static int gSalaN = 0;   // salas visitadas, y en cual pidio la precarga cada pagina por ultima vez
+
 // Carga ya (lo visible al entrar en una sala). La pagina pasa al principio de la cola del hilo cargador y se espera:
 // leerla aqui a la vez que el hilo lee otras hacia competir a los dos por la tarjeta (~245 ms por pagina en la Vita,
 // frente a 70-90 ms leyendo de una en una).
@@ -624,6 +626,7 @@ static void loadNow(int tex, Tex& t) {
     double t0 = nowMs();
     while (t.pending && nowMs() - t0 < 3000) { vs::sysSleepMs(1); pump(); }
     gPerf.waitMs += nowMs() - t0;
+    if (nowMs() - t0 > 30) gfxLog("[gfx] pagina %d esperada %.0f ms (lectura y copia)%s\n", tex, nowMs() - t0, (size_t)tex < gSalaPag.size() && gSalaPag[tex] == gSalaN ? ", pedida antes por la sala" : ", no prevista");
     if (t.loaded) return;
     if (t.pending) { t.pending = false; gPendBytes -= std::min(gPendBytes, (size_t)t.w * t.h); }
     if (!t.failed && t.retryAt <= gFrame) loadPage(tex, t);
@@ -655,8 +658,22 @@ static GLuint resolve(int tex, int& w, int& h) {
     return t->id;
 }
 
+// Precarga con la memoria justa: saca paginas que esta sala no ha pedido y que llevan 5 s sin dibujarse. false = no llega
+bool gPrecargaSaca = true;   // save/precargavieja: como antes (48 MB libres y no sacar nada)
+static bool saca(size_t falta) {
+    size_t hay = 0; auto sobra = [](size_t k) { const Tex& t = gPages[k]; return t.loaded && !t.pending && (k >= gSalaPag.size() || gSalaPag[k] != gSalaN) && t.lastUse + 300 < gFrame; };
+    for (size_t k = 0; k < gPages.size(); k++) if (sobra(k)) hay += gPages[k].bytes;
+    if (hay < falta) return false;
+    for (size_t libre = 0; libre < falta;) {
+        size_t v = gPages.size();
+        for (size_t k = 0; k < gPages.size(); k++) if (sobra(k) && (v == gPages.size() || gPages[k].lastUse < gPages[v].lastUse)) v = k;
+        if (v == gPages.size()) break;
+        Tex& t = gPages[v]; glDeleteTextures(1, &t.id); t.id = 0; t.loaded = false; t.filt = t.wrap = -1; gBytes -= std::min(gBytes, t.bytes); libre += t.bytes; gPerf.evictions++;
+    }
+    return true;
+}
 // Pide la pagina al hilo cargador (cambio de room, objetos creados): para cuando se vea, ya estara.
-// No se pide si se pasaria del 85% del presupuesto o falta memoria de GPU: no se expulsa nada por adelantado.
+// Si no cabe (24 MB libres, 95% del presupuesto) se sacan paginas que la sala no ha pedido; si ni asi, no se pide.
 void preload(int tex) {
     if (tex < 0) return;
     if (tex >= (int)gPages.size()) {   // las paginas reales se registran con setPageSize
@@ -664,6 +681,8 @@ void preload(int tex) {
         if (!warned) { warned = true; gfxLog("[gfx] preload: pagina %d fuera de rango (%d paginas)\n", tex, (int)gPages.size()); }
         return;
     }
+    if (gSalaPag.size() < gPages.size()) gSalaPag.resize(gPages.size(), -1);
+    gSalaPag[tex] = gSalaN;
     Tex& t = gPages[tex];
     if (t.loaded) { t.lastUse = gFrame; return; }
     if (t.failed || t.pending || t.retryAt > gFrame) return;
@@ -672,8 +691,14 @@ void preload(int tex) {
     // de golpe (visto en el recorrido de la Vita). Se mide una vez por frame; gPendBytes ya descuenta lo pedido despues.
     static uint64_t freeFrame = ~0ull; static size_t freeCached = 0;
     if (freeFrame != gFrame) { freeFrame = gFrame; freeCached = gpuFree(); }
-    if (freeCached < need + gPendBytes + 2 * kGpuReserve) return;
-    if (gBytes + gPendBytes + need > gBudget / 100 * 85) return;
+    // Pedir 48 MB libres dejaba la precarga parada desde stage01, y cada pagina nueva paraba el dibujo ~170 ms (loadNow)
+    if (!gPrecargaSaca) {
+        if (freeCached < need + gPendBytes + 2 * kGpuReserve || gBytes + gPendBytes + need > gBudget / 100 * 85) return;
+    } else {
+        const size_t pide = need + gPendBytes + kGpuReserve, tope = gBudget / 100 * 95, total = gBytes + gPendBytes + need;
+        const size_t falta = std::max(freeCached < pide ? pide - freeCached : 0, total > tope ? total - tope : 0);
+        if (falta) { const size_t b0 = gBytes; if (!saca(falta)) return; freeCached += b0 - gBytes; }
+    }
     if (gAsync) request(tex, t);
     else if (gSyncDraw) loadPage(tex, t);   // sin hilo: solo al cambiar de sala (como antes), nunca en mitad del juego
 }
@@ -687,7 +712,7 @@ void preloadAll() {
     for (size_t k = 0; k < gPages.size(); k++) if (gPages[k].w > 0) preload((int)k);
 }
 
-void roomStart() { gSyncDraw = true; }
+void roomStart() { gSyncDraw = true; gSalaN++; }
 
 // diagnostico: descarga una pagina (se volvera a cargar al dibujarla)
 void debugEvict(int tex) {
