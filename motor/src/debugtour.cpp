@@ -32,6 +32,7 @@ extern long gWarnCount;   // vm.cpp: avisos distintos emitidos
 extern bool gMomoDraw;    // fn_draw.cpp: Momodora (ruta mixta)
 void geomTouchObj(int obj); extern uint64_t gGeomEpoch;   // runtime.cpp
 
+bool gPruebas = true;   // en la Vita lo decide main_vita.cpp (app0:pruebas.txt)
 extern int gTextoFuente; extern double gTextoMult;
 std::string gVerInstObj;   // save/verinst_XX: objeto cuyas instancias se anotan
 std::string gLogColObj;   // objeto cuyas colisiones se anotan (runtime.cpp)
@@ -81,6 +82,10 @@ bool fileExists(const std::string& p) { if (FILE* f = std::fopen(p.c_str(), "r")
 // movio otro (la subida dice "completa" pero el archivo no aparece): cada prueba sube los suyos con nombres nuevos.
 std::vector<std::string> gSaveList; std::string gSaveListDir;
 std::string testPath(const std::string& dir, const std::string& base) {
+    if (!vs::gPruebas) {   // VPK de jugar: solo lo que el jugador enciende en el menu TRUCOS, con su nombre exacto
+        for (const char* n : {"godmode", "infmana", "unlockchars", "showperf"}) if (base == n) return fileExists(dir + "/" + base) ? dir + "/" + base : "";
+        return "";
+    }
     if (fileExists(dir + "/" + base)) return dir + "/" + base;
     if (gSaveListDir != dir) {
         gSaveListDir = dir; gSaveList.clear();

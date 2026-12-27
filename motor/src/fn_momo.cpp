@@ -704,7 +704,8 @@ static int cargaShader(Game& g, int k) {
     return id;
 }
 // Prueba (save/shaderprueba con una lista de numeros): compila esos shaders en orden; el registro dice en cual se queda
-void probarShaders(Game& g) { if (FILE* f = std::fopen((g.saveDir + "/shaderprueba").c_str(), "r")) { int k; while (std::fscanf(f, "%d", &k) == 1) cargaShader(g, k); std::fclose(f); logf("[shader] fin de la prueba\n"); } }
+extern bool gPruebas;   // debugtour.cpp
+void probarShaders(Game& g) { if (!gPruebas) return; if (FILE* f = std::fopen((g.saveDir + "/shaderprueba").c_str(), "r")) { int k; while (std::fscanf(f, "%d", &k) == 1) cargaShader(g, k); std::fclose(f); logf("[shader] fin de la prueba\n"); } }
 static int shProg(Game& g, const Value& v) { int k = v.ival(); if (k < 0 || k >= 64) return -1; if (!gShHecho[k]) { gShHecho[k] = true; gShProg[k] = cargaShader(g, k); } return gShProg[k]; }
 int shProgDe(Game& g, const Value& v) { return shProg(g, v); }
 VS_FN(shader_set) { gfx::shaderSet(shProg(g, a[0])); return Value(); }

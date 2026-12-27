@@ -154,11 +154,12 @@ VS_FN(audio_emitter_exists) { return Value(a[0].num() >= 0 ? 1.0 : 0.0); }
 
 // Prueba: save/guion.txt, mando programado. Lineas "FRAME DURACION b BOTON" (0 X, 1 O, 2 cuadrado, 3 triangulo, 4 L1, 5 R1, 6 L, 7 R, 9 START)
 // o "FRAME DURACION e EJE VALOR" (0-1 izquierdo, 2-3 derecho; -1 a 1). "info N" anota el submarino cada N frames.
+extern bool gPruebas;   // debugtour.cpp
 void guionMando(Game& g, const std::string& dir) {
     struct Ev { int f, d; char t; int k; float v; }; static std::vector<Ev> ev; static int info = 0; static bool leido = false;
     if (!leido) {
         leido = true;
-        if (FILE* f = std::fopen((dir + "/guion.txt").c_str(), "r")) {
+        if (FILE* f = gPruebas ? std::fopen((dir + "/guion.txt").c_str(), "r") : nullptr) {
             char l[128];
             while (std::fgets(l, sizeof l, f)) { Ev e{0, 0, 0, 0, 0}; if (std::sscanf(l, "info %d", &info) == 1) continue; if (std::sscanf(l, "%d %d %c %d %f", &e.f, &e.d, &e.t, &e.k, &e.v) >= 4) ev.push_back(e); }
             std::fclose(f); logf("[guion] %d ordenes de mando\n", (int)ev.size());

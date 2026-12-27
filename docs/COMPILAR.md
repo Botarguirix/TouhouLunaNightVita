@@ -29,7 +29,8 @@ python -I tools/logros_iconos.py "/c/Program Files (x86)/Steam/appcache/stats/Us
 ## 3. VPK
 ```bash
 cmake -S motor -B build/vita -G Ninja -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake
-ninja -C build/vita vsvita.vpk
+ninja -C build/vita vsvita.vpk       # para jugar: ignora los archivos de prueba de save/
+ninja -C build/vita vspruebas.vpk    # el mismo programa con recorridos, botones automáticos y comparaciones
 ```
 La compilación de la lógica traducida tarda (unos 50 minutos).
 

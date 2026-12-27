@@ -61,7 +61,8 @@ endif()
 if(VITA)
     include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
     set(VITA_APP_NAME "Touhou Luna Nights")
-    set(VITA_TITLEID "LUNA00001")
+    set(VITA_TITLEID "LUNA00001")          # el de jugar
+    set(VITA_TITLEID_PRUEBAS "LUNA00002")  # el de pruebas: otro icono, mismos datos y partidas (ux0:data/lunanights)
     set(VITA_VERSION "01.00")
     add_executable(vsvita ${CORE_SRC} ${AOT_SRC} src/main_vita.cpp)
     if(AOT_SRC)
@@ -104,15 +105,37 @@ if(VITA)
         configure_file(${t} ${CMAKE_BINARY_DIR}/licencias/${n} COPYONLY)
         list(APPEND LETRAS FILE ${CMAKE_BINARY_DIR}/licencias/${n} fuentes/licencias/${n})
     endforeach()
+    # Dos VPK con el mismo eboot.bin: vsvita.vpk es el de jugar; vspruebas.vpk lleva pruebas.txt, que activa los archivos de prueba
+    # de save/ (recorridos, botones, comparaciones). Title ID distinto: caben los dos en la misma Vita.
+    file(WRITE ${CMAKE_BINARY_DIR}/pruebas.txt "1\n")
+    set(PACK0 ${VITA_PACK_VPK_FLAGS})   # vita_create_vpk es una macro: va sumando sus opciones de una llamada a la siguiente
+    set(SFO0 ${VITA_MKSFOEX_FLAGS})
     if(EXISTS ${SCE_ART}/icon0.png)
-        vita_create_vpk(vsvita.vpk ${VITA_TITLEID} eboot.bin VERSION ${VITA_VERSION} NAME ${VITA_APP_NAME}
+        foreach(v vsvita vspruebas)
+        set(VITA_PACK_VPK_FLAGS ${PACK0})
+        set(VITA_MKSFOEX_FLAGS ${SFO0})
+        set(resources)
+        set(NOMBRE ${VITA_APP_NAME})
+        set(IDENT ${VITA_TITLEID})
+        set(MARCA)
+        if(v STREQUAL "vspruebas")
+            set(NOMBRE "Luna Nights PRUEBAS")
+            set(IDENT ${VITA_TITLEID_PRUEBAS})
+            set(MARCA FILE ${CMAKE_BINARY_DIR}/pruebas.txt pruebas.txt)
+        endif()
+        vita_create_vpk(${v}.vpk ${IDENT} eboot.bin VERSION ${VITA_VERSION} NAME ${NOMBRE}
             FILE ${SCE_ART}/icon0.png sce_sys/icon0.png
             FILE ${SCE_ART}/pic0.png sce_sys/pic0.png
             FILE ${SCE_ART}/livearea/contents/bg.png sce_sys/livearea/contents/bg.png
             FILE ${SCE_ART}/livearea/contents/startup.png sce_sys/livearea/contents/startup.png
-            FILE ${CMAKE_SOURCE_DIR}/vita/sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml ${FICHA} ${LETRAS})
+            FILE ${CMAKE_SOURCE_DIR}/vita/sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml ${FICHA} ${LETRAS} ${MARCA})
+        endforeach()
     else()
         vita_create_vpk(vsvita.vpk ${VITA_TITLEID} eboot.bin VERSION ${VITA_VERSION} NAME ${VITA_APP_NAME} ${LETRAS})
+        set(VITA_PACK_VPK_FLAGS ${PACK0})
+        set(VITA_MKSFOEX_FLAGS ${SFO0})
+        set(resources)
+        vita_create_vpk(vspruebas.vpk ${VITA_TITLEID_PRUEBAS} eboot.bin VERSION ${VITA_VERSION} NAME "Luna Nights PRUEBAS" FILE ${CMAKE_BINARY_DIR}/pruebas.txt pruebas.txt ${LETRAS})
     endif()
 elseif(NOT VS_TOOLS_ONLY)
     find_package(SDL2 REQUIRED)

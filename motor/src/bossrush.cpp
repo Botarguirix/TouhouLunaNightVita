@@ -255,7 +255,7 @@ void startRun(Game& g) {
     gRun.clear(); gResults.clear();
     const char* only = std::getenv("VS_BRONLY");   // pruebas: numeros de jefe separados por comas
     std::string onlyFile;                           // en la Vita: save/bossrush_only.txt con los mismos numeros
-    if (!only && readFile(gSaveDir + "/bossrush_only.txt", onlyFile)) {
+    if (!only && gPruebas && readFile(gSaveDir + "/bossrush_only.txt", onlyFile)) {
         while (!onlyFile.empty() && (onlyFile.back() == '\n' || onlyFile.back() == '\r' || onlyFile.back() == ' ')) onlyFile.pop_back();
         if (!onlyFile.empty()) { only = onlyFile.c_str(); logf("[bossrush] solo los jefes %s (save/bossrush_only.txt)\n", only); }
     }

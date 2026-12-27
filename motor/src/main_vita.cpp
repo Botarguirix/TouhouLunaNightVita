@@ -412,6 +412,7 @@ int main(int, char**) {
     bootMark("main");
     // Relojes: 500 MHz CPU / 222 MHz GPU. Sin overclock (PSVshell) el sistema se queda en 444 como maximo.
     aplicarRelojes();
+    { SceIoStat pst; vs::gPruebas = sceIoGetstat("app0:pruebas.txt", &pst) >= 0; }   // solo lo lleva el VPK de pruebas (vspruebas.vpk)
     // DMR: ampliar el presupuesto de memoria MAIN (hasta 381 MiB) ANTES de iniciar vitaGL, que toma la RAM libre
     // para texturas. Sin el plugin la llamada falla y se sigue con la memoria normal.
     int grownMB = 0;
@@ -424,7 +425,7 @@ int main(int, char**) {
     // frame esperaba a la GPU (~10 ms; 18-20 % de frames perdidos en rmCity01/02, rmCity10B, rmGarden02). Prueba:
     // save/escenasfbo con un numero (1..8) lo cambia.
     int fboScenes = 4;
-    if (FILE* ef = std::fopen((std::string(kRoot) + "/save/escenasfbo").c_str(), "r")) { int v = 0; if (std::fscanf(ef, "%d", &v) == 1 && v >= 1 && v <= 8) fboScenes = v; std::fclose(ef); }
+    if (FILE* ef = vs::gPruebas ? std::fopen((std::string(kRoot) + "/save/escenasfbo").c_str(), "r") : nullptr) { int v = 0; if (std::fscanf(ef, "%d", &v) == 1 && v >= 1 && v <= 8) fboScenes = v; std::fclose(ef); }
     vglSetupRenderTargetScenesNum(1, (uint8_t)fboScenes);
     vglInitExtended(0, 960, 544, 16 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE);
     bootMark("vgl ok");
@@ -475,7 +476,7 @@ int main(int, char**) {
     }
     SceIoStat st;
     vs::gLangDirs = {root + "/lang", "app0:lang"};   // traduccion: ux0:data/valdis/lang (para probar) o la del VPK
-    { SceIoStat sst; if (sceIoGetstat((saveDir + "/sinatajos").c_str(), &sst) >= 0) vs::gYycSinAtajos = true; }   // atajos nativos desactivados (comparar)
+    { SceIoStat sst; if (vs::gPruebas && sceIoGetstat((saveDir + "/sinatajos").c_str(), &sst) >= 0) vs::gYycSinAtajos = true; }   // atajos nativos desactivados (comparar)
     if (vs::testFileExists(saveDir, "sincachefog")) setenv("VS_SINCACHEFOG", "1", 1);   // comparar: barreras de jefe sin repetir los quads grabados
     game.in.gpConnected = true;   // antes de crear la primera sala: el juego mira si hay mando solo al arrancar
     vs::gSteamVer = vs::steamVersion(gameDir); if (vs::testFileExists(saveDir, "sininicial")) vs::gInicial = false;
@@ -489,6 +490,7 @@ int main(int, char**) {
     if (vs::testFileExists(saveDir, "sincolc")) { vs::gColC = 0; logf("[prueba] collision_c (cuchillos) por el codigo original\n"); }
     if (vs::testFileExists(saveDir, "det")) { game.det = true; game.detSeed = 7; }   // pruebas: azar del juego fijo (como --det 7 en PC) para comparar medidas
     if (!game.init(dataDir, gameDir, saveDir, err)) { showError("Error al iniciar: " + err); bgio::flush(); sceKernelExitProcess(0); return 0; }
+    vs::logf("[version] VPK de %s\n", vs::gPruebas ? "pruebas" : "jugar: sin recorridos, botones ni archivos de prueba");
     if (!gConversionMsg.empty()) vs::logf("%s%c", gConversionMsg.c_str(), 10);
     if (!gRespaldoMsg.empty()) vs::logf("%s%c", gRespaldoMsg.c_str(), 10);
     if (gPideMHz == 444) logf("[prueba] se piden 444 MHz: CPU a %d MHz\n", gArmMHz);
@@ -522,7 +524,7 @@ int main(int, char**) {
     // Opcional "SALA FRAMES DESTINO X Y": 30 frames despues de llegar a DESTINO pone al jugador en (X, Y) (23-11: subir al tren)
     struct Warp { std::string from; int delay; std::string to; double x = -1, y = -1; int posAt = -1; };
     std::vector<Warp> warps;
-    if (FILE* wf = std::fopen((saveDir + "/warp.txt").c_str(), "r")) {
+    if (FILE* wf = vs::gPruebas ? std::fopen((saveDir + "/warp.txt").c_str(), "r") : nullptr) {
         char line[512];
         while (std::fgets(line, sizeof line, wf)) {
             char a[128], c[128]; int dl; double x, y;
@@ -569,7 +571,7 @@ int main(int, char**) {
     uint64_t sampDumpAt = 0;
     {
         SceIoStat sst;
-        if (sceIoGetstat((saveDir + "/sampler").c_str(), &sst) >= 0) {
+        if (vs::gPruebas && sceIoGetstat((saveDir + "/sampler").c_str(), &sst) >= 0) {
             gSampGame = &game; gSampCode.assign(game.d.codes.size(), 0); gSampFnH.assign(game.d.functions.size(), 0);
             SceUID st = sceKernelCreateThread("vs_sampler", samplerThread, 0x10000100, 0x4000, 0, SCE_KERNEL_CPU_MASK_USER_2, nullptr);
             if (st >= 0 && sceKernelStartThread(st, 0, nullptr) >= 0) { gSampOn = true; sampDumpAt = sceKernelGetProcessTimeWide() + 10000000; vs::logf("[muestreo] activo (nucleo 2, cada 0,5 ms, informe cada 10 s)\n"); }
