@@ -133,14 +133,14 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 ### Fase 5 · Publicación ⬜
 
 - Repositorio con motor y herramientas; cada usuario genera su versión desde su copia legal. Nada del juego ni código traducido (`guias/ESTRUCTURA_REPOS.md`).
-- ✅ Convertidor (`CONVERTIR.bat`) y `docs/COMPILAR.md`. En una copia limpia: `eboot.bin` y datos idénticos byte a byte; ese VPK instalado y arrancado en la .75 (24-12). Repetido el 27-12 con los dos VPK, clonando desde GitHub: `eboot.bin` idéntico byte a byte al del árbol de trabajo. El VPK convertido sale sin icono, LiveArea ni imagen de carga (arte personal, fuera de git). Sin probar en un PC sin herramientas.
+- ✅ Convertidor (`CONVERTIR.bat`) y `docs/COMPILAR.md`. En una copia limpia: `eboot.bin` y datos idénticos byte a byte; ese VPK instalado y arrancado en la .75 (24-12). Repetido el 27-12 con los dos VPK, clonando desde GitHub: `eboot.bin` idéntico byte a byte al del árbol de trabajo. El arte (icono, LiveArea y carga) va desde el 27-12 en `motor/vita/arte/` (decisión del usuario; no es MIT): el VPK convertido tiene el mismo contenido que el local, salvo finales de línea de las licencias. Sin probar en un PC sin herramientas.
 - ✅ **La Vita prepara los datos en el primer arranque** desde `game/data.win` (25-12, .75 a 500 MHz): comprueba la versión (SHA-256) y convierte, **unos 80 s en total** (125 antes de agrandar los tampones de lectura y escritura). Los 241 archivos son idénticos a los del PC, también tras cortar la conversión a los 51 s (ninguna textura hecha) y a los 100 s (22 de 35). Las 15 letras de MODS van en el VPK. Los iconos de logros siguen siendo opcionales. `save/convprueba` lo hace en `conv_prueba/`, sin tocar `vsdata/`.
 - ✅ **Pantalla de carga con imagen y versión de Steam** (pedido del usuario, 25-12; estándar en `_VitaComun` 26): `motor/src/carga.cpp`; la imagen es `motor/vita/sce_sys_personal/carga.png` (fuera de git). La versión sale de la tabla `kVersiones` de `convert.cpp`. Vista en la .75, al convertir y en un arranque normal.
 - ✅ **Pantalla inicial solo con volumen e idioma** (pedido del usuario, 25-12): resolución y vsync fijos. En PC: se guardan los dos, el juego sigue igual después y los diálogos se ven en inglés, coreano y alemán. En la .75, con botones simulados: volumen, fila e idioma. `save/sininicial` o `VS_INICIAL=0` vuelve a la original.
 - ⬜ La lógica (YYC, 44 MB de código) sigue en el convertidor de PC: la Vita no tiene compilador. Por estudiar: llevarla en un módulo aparte para poder compartir el VPK. Regla común: `_VitaComun/conocimiento/24`.
 - ✅ Releases solo de código. El repositorio es público (visto el 27-12).
 - ⬜ `docs/TESTING.md` y `docs/DATA.md`.
-- ⬜ Antes de hacerlo público: atajos que reescriben código del juego, trucos e icono del VPK convertido.
+- ⬜ Antes de hacerlo público: atajos que reescriben código del juego y trucos (el repositorio ya es público).
 
 ## Decisiones pendientes
 
