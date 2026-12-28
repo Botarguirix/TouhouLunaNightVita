@@ -1,6 +1,6 @@
 # Touhou Luna Nights PS Vita · ROADMAP
 
-Actualizado: 27-12-2026. Release: **v1.1.1** (27-12, solo código). Última medida del recorrido de 156 puntos: 25-12, con la precarga de texturas (1.22), a 500 MHz en la .75 y a **444 MHz** en la .79. Jefes: 25-12, en la .79 (versión 97).
+Actualizado: 27-12-2026. Release: **v1.1.2** (27-12, sin VPK; incluye el arte del LiveArea). Última medida del recorrido de 156 puntos: 25-12, con la precarga de texturas (1.22), a 500 MHz en la .75 y a **444 MHz** en la .79. Jefes: 25-12, en la .79 (versión 97).
 Cómo funciona: [PUENTE_YYC.md](../PUENTE_YYC.md) · Viabilidad: [VIABILIDAD_LUNA_NIGHTS.md](../VIABILIDAD_LUNA_NIGHTS.md) · Reglas y lecciones comunes: `D:\Proyectos\_VitaComun` (01 arranque, 05 rendimiento, 09 errores, 12 Momodora).
 
 **Leyenda:** ✅ visto en la Vita · 🟡 hecho sin verificar en la Vita · 🔶 en curso · ⬜ sin empezar · ⏸️ aparcado · ⚠️ estimación o hipótesis.
