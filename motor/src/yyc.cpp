@@ -22,8 +22,21 @@ extern "C" {
 #define XL_NOCHECK
 #endif
 #include "xlrt_pe.h"
-extern const int XL_N; extern const uint32_t XL_ADDR[]; extern void (*const XL_FN[])(CPU*); extern const char* const XL_NAME[];
-uint8_t* gmem; uint8_t* gmemb; uint8_t* xl_lkind; uint32_t xl_nlkind; jmp_buf gfault; uint32_t gfault_addr;
+extern const int XL_N; extern const uint32_t XL_ADDR[]; extern void (*const XL_FN[])(CPU*);
+#ifdef VS_DIRECTO
+extern "C" const char* XL_NAME[]; extern "C" const char* dx_carga(const char* exe, const char* cache);
+#else
+extern const char* const XL_NAME[];
+#endif
+uint8_t* gmem;
+#ifndef VS_DIRECTO
+uint8_t* gmemb;
+#else
+uint32_t g_delta;
+extern "C" uint32_t dx_pila;
+uint32_t dx_pila;   // tope de la pila del juego: en la Vita sp no puede salir de la pila del hilo (parada 0x10006); la reserva main
+#endif
+uint8_t* xl_lkind; uint32_t xl_nlkind; jmp_buf gfault; uint32_t gfault_addr;
 void CALLI(CPU* c, uint32_t t); void falta(const char* n);
 }
 namespace vs {
@@ -31,13 +44,18 @@ std::string gYycExe; bool gYycPerf = false; double gYycLentoUs = 0; bool gYycSin
 int (*gPasoLote(int))(Instance*) { return nullptr; }
 double momoNowUs() { return relojUs(); }
 static Game* G = nullptr; static bool gOn = false;
-static const uint32_t VARTAB = 0x10e6668, VAREND = 0x10ea490, FUNTAB = 0x10ec3a8, FUNEND = 0x10ec8a8, PGLOBAL = 0x117d930;
+#define IMG(a) ((a) + XL_D)   // direccion de la imagen del juego (movida con el traductor directo)
+#define VARTAB IMG(0x10e6668u)
+#define VAREND IMG(0x10ea490u)
+#define FUNTAB IMG(0x10ec3a8u)
+#define FUNEND IMG(0x10ec8a8u)
+#define PGLOBAL IMG(0x117d930u)
 static std::unordered_set<std::string> gWarned;
 static void warn1(const std::string& k) { if (gWarned.insert(k).second) logf("[yyc] %s\n", k.c_str()); }
 static inline char* P(uint32_t a) { return (char*)gmem + (a - WBASE); }
 
 // ---- monton del invitado (potencias de dos; cabecera de 16 bytes con la clase)
-static uint32_t gHeapTop = ARENA; static std::vector<uint32_t> gFree[24];
+static uint32_t gHeapTop; static std::vector<uint32_t> gFree[24];
 static uint32_t galloc(uint32_t n) {
     uint32_t sz = 32; int k = 0; while (sz < n + 16) { sz <<= 1; k++; }
     uint32_t p;
@@ -245,6 +263,11 @@ static uint32_t slotPeek(const Instance* i, uint32_t s) { if (i->yy) if (uint32_
 #define DARG(i) QD(LD64(c->r[4] + 4 + 4 * (i)))
 static inline void ret32(CPU* c, uint32_t v) { c->r[0] = v; c->r[4] += 4; }
 static inline void retD(CPU* c, double d) { F87 t = {d, 0, 0, 1}; st_push(c, t); c->r[4] += 4; }
+#ifdef VS_DIRECTO
+#define XL_PILA dx_pila
+#else
+#define XL_PILA STACKTOP
+#endif
 static CPU gCpu[48]; static int gDepth = 0; static std::vector<int> gFnStack; static const char* gImp = ""; static const char* gLast = "";
 struct Cx { Instance *self, *other; }; static std::vector<Cx> gCtx;
 static std::string cadena() { std::string s; for (int f : gFnStack) { if (!s.empty()) s += " > "; s += XL_NAME[f]; } return s; }
@@ -254,7 +277,7 @@ static uint32_t runFn(int fn, const uint32_t* a, int n) {
 #endif
     if (gDepth >= 48) { warn1("demasiadas llamadas anidadas"); return 0; }
     CPU& c = gCpu[gDepth]; memset(&c, 0, sizeof c); c.fcw = 0x27f; c.budget = 20000000;
-    uint32_t esp = gDepth ? gCpu[gDepth - 1].r[4] - 256 : STACKTOP; esp = (esp - 4 * n) & ~15u;
+    uint32_t esp = gDepth ? gCpu[gDepth - 1].r[4] - 256 : XL_PILA; esp = (esp - 4 * n) & ~15u;
     for (int k = 0; k < n; k++) ST32(esp + 4 * k, a[k]);
     esp -= 4; ST32(esp, 0xDEAD0000u); c.r[4] = esp; gFnStack.push_back(fn);
     if (!gDepth) {
@@ -266,6 +289,10 @@ static uint32_t runFn(int fn, const uint32_t* a, int n) {
     }
     gDepth++; XL_FN[fn](&c); gDepth--; gFnStack.pop_back(); return c.r[0];
 }
+#ifdef VS_DIRECTO   // tools/directo/puente.h
+extern "C" uint32_t xl_getref(uint32_t obj, uint32_t arg) { return varRef(obj, arg); }
+extern "C" void xl_marca(uint32_t esp) { if (gDepth) gCpu[gDepth - 1].r[4] = esp; }
+#endif
 extern "C" void CALLI(CPU* c, uint32_t t) {
     if (t == MAGIC_GETREF) { c->r[0] = varRef(c->r[1], LD32(c->r[4] + 4)); c->r[4] += 8; return; }   // thiscall: quita su argumento
     gfault_addr = t; warn1("llamada indirecta desconocida"); FAULT(12);
@@ -604,8 +631,8 @@ static bool colIds(CPU* c, int k, std::vector<int>& out) {   // false: caso raro
     static int ok = -1;
     if (ok < 0) {   // comprobar una vez que las tablas del juego son las esperadas
         auto fn = [](uint32_t a) { int id = (int)LD32(a); return id >= 0 && id < (int)gLName.size() ? gLName[id] : std::string("?"); };
-        ok = fn(0x10ec3ecu) == "ds_list_create" && fn(0x10ec3fcu) == "ds_list_add" && fn(0x10ec404u) == "ds_list_empty" && fn(0x10ec3d4u) == "ds_list_destroy" && nombreVar((int)LD32(0x10ea344u)) == "id";
-        for (const ColS& o : kColS) ok = ok && fn(o.fnSlot) == o.fn && rkind(o.cst) == K_REAL;
+        ok = fn(IMG(0x10ec3ecu)) == "ds_list_create" && fn(IMG(0x10ec3fcu)) == "ds_list_add" && fn(IMG(0x10ec404u)) == "ds_list_empty" && fn(IMG(0x10ec3d4u)) == "ds_list_destroy" && nombreVar((int)LD32(IMG(0x10ea344u))) == "id";
+        for (const ColS& o : kColS) ok = ok && fn(IMG(o.fnSlot)) == o.fn && rkind(IMG(o.cst)) == K_REAL;
         logf("[atajos] collision_c/l/r/p nativos: %s%c", ok ? "listos" : "tablas distintas, se queda el original", 10);
     }
     if (!ok) return false;
@@ -615,7 +642,7 @@ static bool colIds(CPU* c, int k, std::vector<int>& out) {   // false: caso raro
     Instance* self = hostOf(A(1)); if (!self) return false;
     const bool notme = rreal(q[iNot]) > 0.5; static std::vector<Instance*> v; targets(ti, v); out.clear();
     if (k == 0) {   // circulo: los mismos pasos que la consulta directa de collision_circle contra un id
-        const double x = rreal(q[0]), y = rreal(q[1]), r = rreal(q[2]); const bool prec = rreal(q[4]) > 0.5, nm2 = rreal(S.cst) > 0.5;
+        const double x = rreal(q[0]), y = rreal(q[1]), r = rreal(q[2]); const bool prec = rreal(q[4]) > 0.5, nm2 = rreal(IMG(S.cst)) > 0.5;
         const bool enem = soloEnemigos(c, k);
         for (Instance* i : v) {
             if (enem && !esEnemigo(i->obj)) continue;
@@ -629,7 +656,7 @@ static bool colIds(CPU* c, int k, std::vector<int>& out) {   // false: caso raro
     static auto& reg = builtinRegistry(); static BuiltinFn fns[4] = {nullptr, reg["collision_line"], reg["collision_rectangle"], reg["collision_point"]};
     if (!fns[k]) return false;
     Value a[7]; for (int m = 0; m < nc; m++) a[m] = Value(rreal(q[m]));
-    a[nc + 1] = Value(rreal(q[iPrec])); a[nc + 2] = Value(rreal(S.cst));
+    a[nc + 1] = Value(rreal(q[iPrec])); a[nc + 2] = Value(rreal(IMG(S.cst)));
     for (Instance* i : v) {
         if (notme && i == self) continue;
         a[nc] = Value((double)i->id); Ctx cx{i, self};   // dentro del with: self es la instancia, other el que llama
@@ -728,7 +755,7 @@ static bool pasoDestello(Instance* s) {   // gml_Object_mp_get_ob_Step_0
     if (const int q = nPausa(s)) return q > 0;
     static BuiltinFn choque = builtinRegistry()["collision_circle"]; static const int fFuera = gFnByName.count("gml_Script_frameout") ? gFnByName["gml_Script_frameout"] : -1;
     Instance* j = primero(7); double fuera, golpe, vel, acel, dir, hom, cero, tx, ty, giro = 0; uint32_t n;
-    if (!j || !choque || fFuera < 0 || !nnum(slotPeek(s, 0x47d), fuera) || !nnum(slotPeek(j, 0x34e), golpe) || !nnum(0x117cba8u, cero) || cero != 0) return false;
+    if (!j || !choque || fFuera < 0 || !nnum(slotPeek(s, 0x47d), fuera) || !nnum(slotPeek(j, 0x34e), golpe) || !nnum(IMG(0x117cba8u), cero) || cero != 0) return false;
     if (!nnum(slotPeek(s, 0x40e), vel) || !nnum(slotPeek(s, 0x47c), acel) || !nnum(slotPeek(s, 0x178), dir) || !nnum(slotPeek(s, 0x277), hom)) return false;
     if (!nfila(slotPeek(s, 0x748), n) || !nfila(slotPeek(s, 0x773), n)) return false;
     const double rad = QD(0x3f91df46a2529d3aull); const bool huye = fuera > 0.5, sale = huye || golpe > 0.5;   // al recibir un golpe los destellos se van de la pantalla
@@ -748,7 +775,7 @@ static bool pasoDestello(Instance* s) {   // gml_Object_mp_get_ob_Step_0
     G->setBuiltin(BV_X, s, -1, Value(px)); G->setBuiltin(BV_Y, s, -1, Value(py));
     desplaza(W(0x748), px); desplaza(W(0x773), py);
     if (sale) {   // if (frameout(...)) instance_destroy(): los dos argumentos son constantes del ejecutable
-        gCtx.push_back({s, s}); const uint32_t res = newSlot(), g = guestOf(s), a[5] = {g, g, res, 2, 0xfd7ea8u}; runFn(fFuera, a, 5); const bool f = rreal(res) > 0.5; rfree(res); gfree(res); gCtx.pop_back();
+        gCtx.push_back({s, s}); const uint32_t res = newSlot(), g = guestOf(s), a[5] = {g, g, res, 2, IMG(0xfd7ea8u)}; runFn(fFuera, a, 5); const bool f = rreal(res) > 0.5; rfree(res); gfree(res); gCtx.pop_back();
         if (f) G->destroyInstance(s);
     }
     return true;
@@ -852,7 +879,7 @@ static bool pasoLluvia(Instance* s) {   // gml_Object_rain_ob_Step_0
     if (const int q = nPausa(s)) return q > 0;
     const Cas& C = cas(); Instance *m = primero(227), *j = primero(7), *k = primero(218); double mx, my, par, len, on, sig, cx, cy, cae, des, an, a1, til; if (!m || !j || !k || s->obj == 7) return false;
     if (!nnum(slotPeek(m, C.mapx), mx) || !nnum(slotPeek(m, C.mapy), my) || !nnum(slotPeek(j, C.pause), par) || !nnum(slotPeek(j, C.slow), len) || !nnum(slotPeek(j, C.pauseon), on) || !nnum(slotPeek(j, C.resume), sig)) return false;
-    if (!nnum(slotPeek(k, C.xx), cx) || !nnum(slotPeek(k, C.yy), cy) || !nnum(slotPeek(s, C.desAnim), cae) || !nnum(slotPeek(s, C.des), des) || !nnum(slotPeek(s, C.anim), an) || !nnum(slotPeek(s, C.tiles), til) || !nnum(0x117cce8u, a1)) return false;
+    if (!nnum(slotPeek(k, C.xx), cx) || !nnum(slotPeek(k, C.yy), cy) || !nnum(slotPeek(s, C.desAnim), cae) || !nnum(slotPeek(s, C.des), des) || !nnum(slotPeek(s, C.anim), an) || !nnum(slotPeek(s, C.tiles), til) || !nnum(IMG(0x117cce8u), a1)) return false;
     if (!verdad(par) && ncmp(sig, 1) == 0) return false;   // el tiempo se reanuda: lo hace el original
     auto W = [&](int c) { return varRef(guestOf(s), c); }; auto B = [&](int v, double x) { G->setBuiltin(v, s, -1, Value(x)); };
     auto agua = [&](double x, double y) { return puntoEnObjeto(*G, s, 398, x, y, verdad(a1), verdad(a1)); };
@@ -895,7 +922,7 @@ static bool pasoGema(Instance* s) {   // gml_Object_juel_Step_0
     static BuiltinFn choque = builtinRegistry()["collision_circle"];
     const Cas& C = cas(); Instance *j = primero(7), *k = primero(218); const uint32_t g = LD32(gGlobalBlk + 4); if (!j || !k || !g || !choque || primero(259)) return false;
     double par, on, sig, cx, cy, lento, kabe, cnt, ang, num, suc, suc2, gr, vx, inw, top, fin, fl, fln, ve, nm;
-    if (!nnum(slotPeek(j, C.pause), par) || !nnum(slotPeek(j, C.pauseon), on) || !nnum(slotPeek(j, C.resume), sig) || !nnum(slotPeek(k, C.xx), cx) || !nnum(slotPeek(k, C.yy), cy) || !nnum(g + 16 * C.lento, lento) || !nnum(0x117cb78u, nm)) return false;
+    if (!nnum(slotPeek(j, C.pause), par) || !nnum(slotPeek(j, C.pauseon), on) || !nnum(slotPeek(j, C.resume), sig) || !nnum(slotPeek(k, C.xx), cx) || !nnum(slotPeek(k, C.yy), cy) || !nnum(g + 16 * C.lento, lento) || !nnum(IMG(0x117cb78u), nm)) return false;
     if (!nnum(slotPeek(s, C.kabe), kabe) || !nnum(slotPeek(s, C.count), cnt) || !nnum(slotPeek(s, C.angle), ang) || !nnum(slotPeek(s, C.num), num) || !nnum(slotPeek(s, C.suction), suc) || !nnum(slotPeek(s, C.suction2), suc2)) return false;
     if (!nnum(slotPeek(s, C.grav), gr) || !nnum(slotPeek(s, C.velx), vx) || !nnum(slotPeek(s, C.inWater), inw) || !nnum(slotPeek(s, C.top), top) || !nnum(slotPeek(s, C.randEnd), fin) || !nnum(slotPeek(s, C.flash), fl) || !nnum(slotPeek(s, C.flashN), fln) || !nnum(slotPeek(s, C.vel), ve)) return false;
     if (!verdad(par) && ncmp(sig, 1) == 0) return false;
@@ -1068,7 +1095,7 @@ static bool superficie(double id) { static BuiltinFn f = builtinRegistry()["surf
 static void llama(const char* n, std::initializer_list<double> l) { Value a[8]; int k = 0; for (double v : l) a[k++] = Value(v); Ctx cx{nullptr, nullptr}; builtinRegistry()[n](*G, cx, a, k); }
 static bool dibujaAgua(Instance* s) {   // gml_Object_water_ob_Draw_0
     const Cas& C = cas(); Instance* j = primero(7); double xs, ys, listo, sup, onda, on, par, normal; const uint32_t sl = slotPeek(s, C.salpica);
-    if (!j || !nnum(slotPeek(s, C.xs), xs) || !nnum(slotPeek(s, C.ys), ys) || !nnum(slotPeek(s, C.listo), listo) || !nnum(slotPeek(s, C.onda), onda) || !nnum(slotPeek(s, C.salpOn), on) || !nnum(slotPeek(j, C.pause), par) || !nnum(0x117ccc8u, normal)) return false;
+    if (!j || !nnum(slotPeek(s, C.xs), xs) || !nnum(slotPeek(s, C.ys), ys) || !nnum(slotPeek(s, C.listo), listo) || !nnum(slotPeek(s, C.onda), onda) || !nnum(slotPeek(s, C.salpOn), on) || !nnum(slotPeek(j, C.pause), par) || !nnum(IMG(0x117ccc8u), normal)) return false;
     const double cx = G->views[0].xview, cy = G->views[0].yview, x = s->x, y = s->y;
     const bool fuera = ncmp(x + 64 * xs, cx) < 0 || ncmp(y + 64 * ys, cy) < 0 || ncmp(x, cx + 640) > 0 || ncmp(y, cy + 360) > 0;
     if (fuera || !verdad(listo)) { npon(varRef(guestOf(s), C.abajo), 0); return true; }
@@ -1090,7 +1117,7 @@ static bool dibujaAgua(Instance* s) {   // gml_Object_water_ob_Draw_0
 }
 static bool dibujaCascada(Instance* s) {   // gml_Object_wall_water_ob_Draw_0
     const Cas& C = cas(); Instance* j = primero(7); double ys, sup, anim, t1, t2, lento, par, cero; const uint32_t li = slotPeek(s, C.izqA), ld = slotPeek(s, C.derA);
-    if (!j || !nnum(slotPeek(s, C.ys), ys) || !nnum(slotPeek(s, C.supM), sup) || !nnum(slotPeek(s, C.animA), anim) || !nnum(slotPeek(s, C.tex1), t1) || !nnum(slotPeek(s, C.tex2), t2) || !nnum(slotPeek(j, C.slow), lento) || !nnum(slotPeek(j, C.pause), par) || !nnum(0x117cd18u, cero) || cero != 0 || !superficie(sup)) return false;
+    if (!j || !nnum(slotPeek(s, C.ys), ys) || !nnum(slotPeek(s, C.supM), sup) || !nnum(slotPeek(s, C.animA), anim) || !nnum(slotPeek(s, C.tex1), t1) || !nnum(slotPeek(s, C.tex2), t2) || !nnum(slotPeek(j, C.slow), lento) || !nnum(slotPeek(j, C.pause), par) || !nnum(IMG(0x117cd18u), cero) || cero != 0 || !superficie(sup)) return false;
     const double tope = ys * 8; int n = 0; const bool bordes = ncmp(filas(li), tope) >= 0; if (bordes) while (ncmp(n, tope) < 0) if (++n > 400) return false;
     static std::vector<uint32_t> L, R; L.resize(n + 1); R.resize(n + 1); if (n) for (int k = 0; k <= n; k++) if (!(L[k] = filaDe(li, k, 3)) || !(R[k] = filaDe(ld, k, 3))) return false;
     const double x = s->x, y = s->y, a = anim * 12 * kRad;
@@ -1259,13 +1286,31 @@ static bool loadImage(std::string& err) {
     uint32_t pe = u32(60);
     if (u32(pe) != 0x4550 || (u32(pe + 4) & 0xffff) != 0x14c || u32(pe + 52) != 0x400000) { err = "no es el ejecutable de Windows esperado"; fclose(f); return false; }
     gmem = (uint8_t*)calloc(1, WSIZE); if (!gmem) { err = "sin memoria para el invitado"; fclose(f); return false; }
+#ifdef VS_DIRECTO
+    g_delta = (uint32_t)(uintptr_t)gmem - 0x00fbb000u;
+    if (const char* e = dx_carga(gYycExe.c_str(), "ux0:data/lunanights/codigo.bin")) { err = e; fclose(f); return false; }
+#else
     gmemb = (uint8_t*)((uintptr_t)gmem - WBASE);
+#endif
+    gHeapTop = ARENA;
     uint32_t ns = u32(pe + 4) >> 16, so = pe + 24 + (u32(pe + 20) & 0xffff);
     for (uint32_t k = 0; k < ns; k++) {
         uint32_t vs = u32(so + 40 * k + 8), va = 0x400000 + u32(so + 40 * k + 12), rs = u32(so + 40 * k + 16), ro = u32(so + 40 * k + 20), m = std::min(vs, rs);
-        if (va < WBASE || va + m > 0x13d8000) continue;
-        fseek(f, ro, SEEK_SET); if (fread(P(va), 1, m, f) != m) { err = "lectura incompleta"; fclose(f); return false; }
+        if (va < 0x00fbb000u || va + m > 0x13d8000) continue;
+        fseek(f, ro, SEEK_SET); if (fread(P(va + XL_D), 1, m, f) != m) { err = "lectura incompleta"; fclose(f); return false; }
     }
+#ifdef VS_DIRECTO   // reubicar los datos con la tabla .reloc del ejecutable (el codigo ya va traducido)
+    {
+        uint32_t ova = u32(pe + 24 + 96 + 40), osz = u32(pe + 24 + 96 + 44), off = 0;
+        for (uint32_t k = 0; k < ns; k++) { uint32_t va = u32(so + 40 * k + 12), rs = u32(so + 40 * k + 16), ro = u32(so + 40 * k + 20); if (ova >= va && ova < va + rs) off = ro + ova - va; }
+        std::vector<uint8_t> r(osz); if (!off || fseek(f, off, SEEK_SET) || fread(r.data(), 1, osz, f) != osz) { err = "sin tabla de reubicacion"; fclose(f); return false; }
+        for (uint32_t p = 0; p + 8 <= osz;) {
+            uint32_t page, bs; memcpy(&page, &r[p], 4); memcpy(&bs, &r[p + 4], 4); if (bs < 8) break;
+            for (uint32_t k = 8; k + 2 <= bs; k += 2) { uint16_t e; memcpy(&e, &r[p + k], 2); uint32_t a = 0x400000 + page + (e & 4095); if ((e >> 12) == 3 && a >= 0x00fbb000u && a + 4 <= 0x13d8000) ST32(a + XL_D, LD32(a + XL_D) + XL_D); }
+            p += bs;
+        }
+    }
+#endif
     fclose(f);
     if (gstr(LD32(VARTAB)) != "absorber" || gstr(LD32(FUNTAB)) != "collision_point") { err = "version del juego distinta de la esperada"; return false; }
     return true;

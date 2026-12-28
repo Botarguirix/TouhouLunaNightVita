@@ -44,7 +44,8 @@ Copia el contenido de tu carpeta de Steam a `ux0:data/lunanights/game/`: `data.w
 | `vsdata/logros/` | opcional: iconos de los logros |
 | `vsdata/fuentes/` | opcional: letras `.ttf` tuyas. Las 15 del port ya van en el VPK |
 
-Otra opción, solo para tu consola: `python tools/vpk_personal.py "$G" --musica` mete los datos dentro del VPK. **No compartir ese archivo.**
+## Todo de una vez (VPK personal)
+`python tools/vpk_personal.py "<carpeta del juego>"` comprueba la versión, traduce, compila y deja `build/personal/lunanights_personal.vpk`; al final dice qué lleva. Los datos del juego no van dentro del VPK: quedan en `work/para_la_vita/data` para copiarlos a `ux0:`. **No compartir el VPK ni los datos.**
 
 **Icono, LiveArea y pantalla de carga:** salen de `motor/vita/arte/`. Para usar los tuyos, pon la misma estructura en `motor/vita/sce_sys_personal/` (fuera de git; `carga.png` de 960×544, los demás PNG de 8 bits con paleta).
 

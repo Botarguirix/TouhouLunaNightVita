@@ -36,11 +36,26 @@ set(CORE_SRC
     src/yyc.cpp src/fn_momo.cpp src/fn_gms1.cpp src/fn_gms2.cpp src/fn_luna.cpp)
 
 # logica del juego traducida de x86 a C (tools/mixta/xlpe.py): deriva del juego, solo en work/
-file(GLOB XL_SRC ${CMAKE_SOURCE_DIR}/../work/mixta/gen/xl_*.c)
+option(VS_DIRECTO "Logica con el traductor directo x86 -> ARM (tools/directo) en vez de la de gcc" OFF)
+if(VS_DIRECTO)   # la VPK traduce el .exe en la consola (tools/directo/traduce.c): no hace falta nada del juego para compilar
+    enable_language(ASM)
+    set(T ${CMAKE_SOURCE_DIR}/../tools/directo)
+    set(P ${CMAKE_BINARY_DIR}/puente.c)
+    add_custom_command(OUTPUT ${P} COMMAND python ${T}/genpuente.py ${P}
+        DEPENDS ${T}/genpuente.py ${T}/listas/funciones.tsv ${T}/listas/nat.txt ${T}/emit.c ${T}/x86dec.c ${T}/traduce.c src/yyc.cpp ${CMAKE_SOURCE_DIR}/../tools/mixta/rapidas.py VERBATIM)
+    set(XL_SRC ${P} ${T}/dasm.S ${T}/dslow.c ${T}/directo_rt.c ${T}/traduce.c ${T}/emit.c ${T}/x86dec.c)
+    add_compile_definitions(VS_DIRECTO X86_DELTA_RW)
+    include_directories(${T} src)
+else()
+    file(GLOB XL_SRC ${CMAKE_SOURCE_DIR}/../work/mixta/gen/xl_*.c)
+endif()
 add_library(logica STATIC ${XL_SRC})
 target_include_directories(logica PRIVATE src)
 if(VITA)   # -marm: en Thumb las funciones enormes no alcanzan sus saltos; sin vectorizar: NEON descarta los denormales
-    target_compile_options(logica PRIVATE -O2 -marm -DXL_NOCHECK -w -fno-tree-vectorize -fno-strict-aliasing)
+    target_compile_options(logica PRIVATE -O2 -DXL_NOCHECK -w -fno-tree-vectorize -fno-strict-aliasing)
+    if(NOT VS_DIRECTO)
+        target_compile_options(logica PRIVATE -marm)
+    endif()
 else()
     target_compile_options(logica PRIVATE -O1 -w -fno-strict-aliasing)
 endif()

@@ -42,7 +42,12 @@ namespace vs { void guionMando(Game& g, const std::string& dir); }   // fn_gms1.
 // 120 MB: con el codigo nativo (AOT, ~36 MB de ejecutable) 150 MB dejaban el proceso sin memoria antes de main
 // Momodora: + 32 MiB de memoria del invitado (logica YYC traducida) + lectura del ejecutable de Mac (22 MB, temporal)
 int _newlib_heap_size_user = 130 * 1024 * 1024;   // 170 MB: la Vita no arrancaba el proceso (caida antes de main)   // pico medido 88 MB (recorrido de Vladyn); lo demas va a vitaGL (texturas)
+#ifdef VS_DIRECTO   // la pila del juego (1 MB) es un bloque de la pila del hilo principal
+extern "C" uint32_t dx_pila;
+unsigned int sceUserMainThreadStackSize = 5 * 1024 * 1024;
+#else
 unsigned int sceUserMainThreadStackSize = 4 * 1024 * 1024; // scripts GML anidados (script_execute en cascada)
+#endif
 
 namespace vs { extern int gWinW, gWinH; extern std::vector<std::string> gLangDirs; extern double (*gVsdClock)(); extern double gVsdReadMs, gVsdParseMs; extern std::string gFontCachePath; }
 namespace vs { void geomTouchObj(int obj); extern uint64_t gGeomEpoch; }
@@ -405,6 +410,10 @@ static void guardarCaptura(const std::string& path, int w, int h) {
 }
 
 int main(int, char**) {
+#ifdef VS_DIRECTO
+    static_assert(sizeof(void*) == 4, "solo ARM de 32 bits");
+    alignas(16) char pilaJuego[1024 * 1024]; dx_pila = (uint32_t)(uintptr_t)(pilaJuego + sizeof pilaJuego - 4096); __asm__ volatile("" :: "r"(pilaJuego) : "memory");
+#endif
     sceIoMkdir("ux0:data/lunanights", 0777); sceIoMkdir("ux0:data/lunanights/save", 0777);
     // La Vita arranca con FPSCR = FZ + DN: la logica traducida necesita IEEE completo (denormales y NaN como en x86)
     { uint32_t f; __asm__ volatile("vmrs %0, fpscr" : "=r"(f)); f &= ~((1u << 24) | (1u << 25)); __asm__ volatile("vmsr fpscr, %0" :: "r"(f)); }

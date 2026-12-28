@@ -3,14 +3,25 @@
 #include <stdint.h>
 #include <string.h>
 #include <setjmp.h>
+#include <stddef.h>
 
-#define WBASE 0x00fbb000u
-#define WEND 0x04000000u
-#define WSIZE (WEND - WBASE)
-#define WRITABLE 0x010ce000u
-#define ARENA 0x01500000u
+#ifdef VS_DIRECTO   /* traductor directo (tools/directo): la direccion del invitado es la real; g_delta = lo que se ha movido la imagen */
+#ifdef __cplusplus
+extern "C" uint32_t g_delta;
+#else
+extern uint32_t g_delta;
+#endif
+#define XL_D g_delta
+#else
+#define XL_D 0u
+#endif
+#define WBASE (0x00fbb000u + XL_D)
+#define WEND (0x04000000u + XL_D)
+#define WSIZE (0x04000000u - 0x00fbb000u)
+#define WRITABLE (0x010ce000u + XL_D)
+#define ARENA (0x01500000u + XL_D)
 #define ARENA_SIZE 0x02a00000u
-#define STACKTOP 0x03ff0000u
+#define STACKTOP (0x03ff0000u + XL_D)
 #define BUDGET_START 3000000
 
 typedef union { uint64_t q[2]; uint32_t d[4]; } X;
@@ -24,7 +35,10 @@ typedef struct {
     int budget;
 } CPU;
 
-#ifdef XL_HOST
+#ifdef VS_DIRECTO
+#define gmemb ((uint8_t *)0)
+extern uint8_t *gmem;
+#elif defined(XL_HOST)
 extern uint8_t *gmem, *gmemb;
 #else
 /* En el codigo traducido gmem es constante (se fija una vez antes de ejecutar nada): asi el compilador no la recarga
@@ -177,7 +191,7 @@ static inline const char *xl_cstr(uint32_t p) { uint32_t b = LD32(p); return b &
 #define XI_Ed1a3a0(s) do { uint32_t g_ = LD32(esp), sl_ = LD32(esp + 4) - 100000u, t_ = 0, k_ = 0, q_ = 0; if (xl_rapidas && g_ && (t_ = LD32(g_ + 4)) != 0 && sl_ < 3100u && LD32(esp + 8) == 0x80000000u && ((k_ = LD32((q_ = t_ + 16u * sl_) + 12) & 0xffffffu) == 0 || k_ == 5 || k_ == 7 || k_ == 10 || k_ == 13)) { uint32_t o_ = LD32(esp + 12); ST64(o_, LD64(q_)); ST64(o_ + 8, LD64(q_ + 8)); eax = 1; } else XI_SLOW(Ed1a3a0, s); } while (0)
 // lectura por objetivo (objetivo, casilla, indice, salida): camino rapido solo para global (-5), con la misma condicion que XI_Ed1a3a0;
 // el bloque global esta en [0x117d930] (PGLOBAL en yyc.cpp) y siempre tiene tabla directa
-#define XI_Ed1afb0(s) do { uint32_t g_ = 0, sl_ = LD32(esp + 4), t_ = 0, k_ = 0, q_ = 0; if (xl_rapidas && LD32(esp) == 0xfffffffbu && (g_ = LD32(0x117d930u)) != 0 && (t_ = LD32(g_ + 4)) != 0 && sl_ < 3100u && LD32(esp + 8) == 0x80000000u && ((k_ = LD32((q_ = t_ + 16u * sl_) + 12) & 0xffffffu) == 0 || k_ == 5 || k_ == 7 || k_ == 10 || k_ == 13)) { uint32_t o_ = LD32(esp + 12); ST64(o_, LD64(q_)); ST64(o_ + 8, LD64(q_ + 8)); eax = 1; } else XI_SLOW(Ed1afb0, s); } while (0)
+#define XI_Ed1afb0(s) do { uint32_t g_ = 0, sl_ = LD32(esp + 4), t_ = 0, k_ = 0, q_ = 0; if (xl_rapidas && LD32(esp) == 0xfffffffbu && (g_ = LD32(0x117d930u + XL_D)) != 0 && (t_ = LD32(g_ + 4)) != 0 && sl_ < 3100u && LD32(esp + 8) == 0x80000000u && ((k_ = LD32((q_ = t_ + 16u * sl_) + 12) & 0xffffffu) == 0 || k_ == 5 || k_ == 7 || k_ == 10 || k_ == 13)) { uint32_t o_ = LD32(esp + 12); ST64(o_, LD64(q_)); ST64(o_ + 8, LD64(q_ + 8)); eax = 1; } else XI_SLOW(Ed1afb0, s); } while (0)
 // escritura de variable (objeto, id, indice, entrada): camino rapido con tabla directa, sin indice, y si ni el valor viejo ni el nuevo
 // llevan cuenta de referencias (numero, entero, logico o sin definir): copia los 16 bytes como rcopy en yyc.cpp
 #define XI_SIMPLE(k) ((k) == 0 || (k) == 5 || (k) == 7 || (k) == 10 || (k) == 13)
