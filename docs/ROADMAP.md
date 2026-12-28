@@ -1,6 +1,6 @@
 # Touhou Luna Nights PS Vita · ROADMAP
 
-Actualizado: 25-12-2026. Release: **v1.0.0** (25-12, solo código). Última medida del recorrido de 156 puntos: 25-12, con la precarga de texturas (1.22), a 500 MHz en la .75 y a **444 MHz** en la .79. Jefes: 25-12, en la .79 (versión 97).
+Actualizado: 27-12-2026. Release: **v1.1.1** (27-12, solo código). Última medida del recorrido de 156 puntos: 25-12, con la precarga de texturas (1.22), a 500 MHz en la .75 y a **444 MHz** en la .79. Jefes: 25-12, en la .79 (versión 97).
 Cómo funciona: [PUENTE_YYC.md](../PUENTE_YYC.md) · Viabilidad: [VIABILIDAD_LUNA_NIGHTS.md](../VIABILIDAD_LUNA_NIGHTS.md) · Reglas y lecciones comunes: `D:\Proyectos\_VitaComun` (01 arranque, 05 rendimiento, 09 errores, 12 Momodora).
 
 **Leyenda:** ✅ visto en la Vita · 🟡 hecho sin verificar en la Vita · 🔶 en curso · ⬜ sin empezar · ⏸️ aparcado · ⚠️ estimación o hipótesis.
@@ -133,12 +133,12 @@ Memoria al final, en stage02: 92 MiB de heap y 4,3 MiB de VRAM libres (instalaci
 ### Fase 5 · Publicación ⬜
 
 - Repositorio con motor y herramientas; cada usuario genera su versión desde su copia legal. Nada del juego ni código traducido (`guias/ESTRUCTURA_REPOS.md`).
-- ✅ Convertidor (`CONVERTIR.bat`) y `docs/COMPILAR.md`. En una copia limpia: `eboot.bin` y datos idénticos byte a byte; ese VPK instalado y arrancado en la .75 (24-12). Sin probar en un PC sin herramientas.
+- ✅ Convertidor (`CONVERTIR.bat`) y `docs/COMPILAR.md`. En una copia limpia: `eboot.bin` y datos idénticos byte a byte; ese VPK instalado y arrancado en la .75 (24-12). Repetido el 27-12 con los dos VPK, clonando desde GitHub: `eboot.bin` idéntico byte a byte al del árbol de trabajo. El VPK convertido sale sin icono, LiveArea ni imagen de carga (arte personal, fuera de git). Sin probar en un PC sin herramientas.
 - ✅ **La Vita prepara los datos en el primer arranque** desde `game/data.win` (25-12, .75 a 500 MHz): comprueba la versión (SHA-256) y convierte, **unos 80 s en total** (125 antes de agrandar los tampones de lectura y escritura). Los 241 archivos son idénticos a los del PC, también tras cortar la conversión a los 51 s (ninguna textura hecha) y a los 100 s (22 de 35). Las 15 letras de MODS van en el VPK. Los iconos de logros siguen siendo opcionales. `save/convprueba` lo hace en `conv_prueba/`, sin tocar `vsdata/`.
 - ✅ **Pantalla de carga con imagen y versión de Steam** (pedido del usuario, 25-12; estándar en `_VitaComun` 26): `motor/src/carga.cpp`; la imagen es `motor/vita/sce_sys_personal/carga.png` (fuera de git). La versión sale de la tabla `kVersiones` de `convert.cpp`. Vista en la .75, al convertir y en un arranque normal.
 - ✅ **Pantalla inicial solo con volumen e idioma** (pedido del usuario, 25-12): resolución y vsync fijos. En PC: se guardan los dos, el juego sigue igual después y los diálogos se ven en inglés, coreano y alemán. En la .75, con botones simulados: volumen, fila e idioma. `save/sininicial` o `VS_INICIAL=0` vuelve a la original.
 - ⬜ La lógica (YYC, 44 MB de código) sigue en el convertidor de PC: la Vita no tiene compilador. Por estudiar: llevarla en un módulo aparte para poder compartir el VPK. Regla común: `_VitaComun/conocimiento/24`.
-- ✅ Releases solo de código (v0.4.0); el repositorio sigue privado.
+- ✅ Releases solo de código. El repositorio es público (visto el 27-12).
 - ⬜ `docs/TESTING.md` y `docs/DATA.md`.
 - ⬜ Antes de hacerlo público: atajos que reescriben código del juego, trucos e icono del VPK convertido.
 
@@ -235,3 +235,4 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 25-12 | Precarga de texturas (1.22), 156 puntos en la .75 a 500 MHz, una pasada con cada precarga y la misma partida: parones de dibujo de más de 30 ms, de 6 a 2; frames perdidos, 120 y 125 (sin cambio); 155 y 154 puntos a 60. PC: estado y 12 imágenes idénticos con 400, 60 y 40 MB para texturas. Quedan tirones de lógica de 40 a 67 ms; dos coinciden con el guardado de la partida (`game0.sav`) | ✅ medido |
 | 25-12 | Lo mismo en la .79 a 444 MHz: parones de dibujo, de 9 a 2; frames perdidos, 529 y 536 (sin cambio, casi todos en stage06); 152 y 153 puntos a 60, el resto a 57 o más con la carga antigua y a 59 con la nueva; 0 fallos de memoria. Un atasco al arrancar, sin repetir (1.23) | ✅ medido |
 | 25-12 | Dos VPK con el mismo `eboot.bin` (pedido del usuario): `vsvita.vpk`, para jugar, ignora los archivos de prueba de `save/` (`gPruebas` en debugtour.cpp; quedan los del menú TRUCOS); `vspruebas.vpk` lleva `pruebas.txt` y los activa. Title ID distintos (`LUNA00001` y `LUNA00002`), con los mismos datos y partidas: están los dos instalados en la .79. En la .79: el de pruebas hace 8 puntos a 60; el de jugar, con recorrido y botones en `save/`, se queda en la pantalla inicial con 0 líneas de prueba | ✅ medido |
+| 27-12 | Prueba final: convertidor en copia limpia (`eboot.bin` idéntico) y ese mismo programa en la app de pruebas en la .75 a 444 MHz: combate grabado completo en stage00, de 53 a 60 pasos/s, sin fallos registrados; partidas sin cambios | ✅ Vita |
