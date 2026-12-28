@@ -46,7 +46,7 @@ Copia el contenido de tu carpeta de Steam a `ux0:data/lunanights/game/`: `data.w
 
 Otra opción, solo para tu consola: `python tools/vpk_personal.py "$G" --musica` mete los datos dentro del VPK. **No compartir ese archivo.**
 
-**Imagen de la pantalla de carga** (opcional): `motor/vita/sce_sys_personal/carga.png`, de 960×544, antes de compilar el VPK. Esa carpeta no va en git. Sin imagen se ve un fondo liso.
+**Icono, LiveArea y pantalla de carga:** salen de `motor/vita/arte/`. Para usar los tuyos, pon la misma estructura en `motor/vita/sce_sys_personal/` (fuera de git; `carga.png` de 960×544, los demás PNG de 8 bits con paleta).
 
 **Pantalla inicial:** solo volumen e idioma (cruceta), y cualquier botón empieza. `save/sininicial` vuelve a la del juego de PC.
 

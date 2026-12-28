@@ -4,6 +4,7 @@ Lo hecho para este proyecto (código, herramientas, documentos y arte propio) ti
 
 **No cubre**, porque no es nuestro:
 - El juego original: sus datos, código, arte, música, textos, nombres y marcas son de sus autores. Hace falta una copia legal. Tampoco cubre lo que derive de ellos.
+- `motor/vita/arte/`: arte del juego (icono, LiveArea y pantalla de carga). Es de sus autores y no está bajo MIT.
 - Las bibliotecas, fuentes y demás material de terceros, estén en el repositorio o dentro del VPK: cada uno conserva su licencia y sus avisos.
 - Los cambios escritos por otras personas, salvo que ellas digan lo mismo.
 

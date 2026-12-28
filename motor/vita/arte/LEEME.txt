@@ -1,0 +1,3 @@
+Arte del juego Touhou Luna Nights para el LiveArea, el icono y la pantalla de carga.
+Es de sus autores: la licencia MIT de este repositorio NO lo cubre.
+Para usar otras imagenes sin tocar estas: motor/vita/sce_sys_personal/ (misma estructura, fuera de git).

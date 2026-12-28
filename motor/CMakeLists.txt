@@ -82,8 +82,11 @@ if(VITA)
         SceCtrl_stub SceTouch_stub ScePvf_stub SceAudio_stub ScePower_stub SceRtc_stub SceLibKernel_stub SceIofilemgr_stub
         pthread m c)
     vita_create_self(eboot.bin vsvita UNSAFE)
-    # Icono y LiveArea: con arte del juego (tools/make_livearea_personal.py, carpeta ignorada por git) si existe; si no, sin LiveArea
+    # Icono, LiveArea y pantalla de carga: el arte de vita/arte (es del juego, ver su LEEME.txt), o el de vita/sce_sys_personal si existe (fuera de git)
     set(SCE_ART ${CMAKE_SOURCE_DIR}/vita/sce_sys_personal)
+    if(NOT EXISTS ${SCE_ART}/icon0.png)
+        set(SCE_ART ${CMAKE_SOURCE_DIR}/vita/arte)
+    endif()
     set(FICHA)
     if(EXISTS ${SCE_ART}/controles.png AND EXISTS ${SCE_ART}/controles_txt.png)   # ficha de controles del menu del juego (960x544)
         set(FICHA FILE ${SCE_ART}/controles.png controles.png FILE ${SCE_ART}/controles_txt.png controles_txt.png)
