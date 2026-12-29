@@ -1,6 +1,6 @@
 # Touhou Luna Nights PS Vita · ROADMAP
 
-Actualizado: 27-12-2026. Release: **v1.1.2** (27-12, sin VPK; incluye el arte del LiveArea). Última medida del recorrido de 156 puntos: 25-12, con la precarga de texturas (1.22), a 500 MHz en la .75 y a **444 MHz** en la .79. Jefes: 25-12, en la .79 (versión 97).
+Actualizado: 28-12-2026. Release: **v1.2.0** (28-12, sin VPK; herramienta del VPK personal adjunta). Última medida del recorrido de 156 puntos: 25-12, con la precarga de texturas (1.22), a 500 MHz en la .75 y a **444 MHz** en la .79. Jefes: 25-12, en la .79 (versión 97).
 Cómo funciona: [PUENTE_YYC.md](../PUENTE_YYC.md) · Viabilidad: [VIABILIDAD_LUNA_NIGHTS.md](../VIABILIDAD_LUNA_NIGHTS.md) · Reglas y lecciones comunes: `D:\Proyectos\_VitaComun` (01 arranque, 05 rendimiento, 09 errores, 12 Momodora).
 
 **Leyenda:** ✅ visto en la Vita · 🟡 hecho sin verificar en la Vita · 🔶 en curso · ⬜ sin empezar · ⏸️ aparcado · ⚠️ estimación o hipótesis.
@@ -239,3 +239,4 @@ Decidido por el usuario el 21-12: **la de Carrion Vita**. Datos según `LOCAL_VI
 | 25-12 | Dos VPK con el mismo `eboot.bin` (pedido del usuario): `vsvita.vpk`, para jugar, ignora los archivos de prueba de `save/` (`gPruebas` en debugtour.cpp; quedan los del menú TRUCOS); `vspruebas.vpk` lleva `pruebas.txt` y los activa. Title ID distintos (`LUNA00001` y `LUNA00002`), con los mismos datos y partidas: están los dos instalados en la .79. En la .79: el de pruebas hace 8 puntos a 60; el de jugar, con recorrido y botones en `save/`, se queda en la pantalla inicial con 0 líneas de prueba | ✅ medido |
 | 27-12 | Prueba final: convertidor en copia limpia (`eboot.bin` idéntico) y ese mismo programa en la app de pruebas en la .75 a 444 MHz: combate grabado completo en stage00, de 53 a 60 pasos/s, sin fallos registrados; partidas sin cambios | ✅ Vita |
 | 28-12 | `vpk_personal.py` en copia limpia desde GitHub (1 h 37 min con 3 tareas; `eboot.bin` idéntico al del árbol de trabajo, también en la VPK que traduce en la consola, compilada sin archivos del juego). Su versión de pruebas en la .75: combate grabado en stage00 entero, 60 pasos/s en calma, sin caídas, partidas sin cambios. El `vsvita.vpk` personal no se instaló | ✅ Vita |
+| 28-12 | Combate grabado perfilado en la .75 (444 MHz). Sin perfilador, segundo a segundo: 60 pasos/s todo el combate, el dibujo baja a 45 fps un segundo y a 56 otro. Con perfilador, lo que más pesa en el pico: cuchillos 4,3 ms (18), Sakuya 2,8, enemigos 1,5, marcador 1,1. El usuario decide publicar sin atajo nuevo (release v1.2.0) | ✅ Vita |
