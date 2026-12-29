@@ -13,7 +13,7 @@ Port personal en desarrollo. Usa los archivos de tu propia copia legal de Steam 
 
 Hace falta: tu copia de Steam (app 851100, build 6049421), [MSYS2](https://www.msys2.org), [VitaSDK](https://vitasdk.org) y Python. En la Vita, las librerías habituales de homebrew; ver [Compilar desde cero](docs/COMPILAR.md).
 
-1. Descomprime `TouhouLunaNights-herramienta-v1.2.0.zip` en una ruta sin espacios.
+1. Descomprime `TouhouLunaNights-herramienta-v1.2.1.zip` en una ruta sin espacios.
 2. Ejecuta `python tools/vpk_personal.py "<carpeta del juego>"`. Comprueba la versión, traduce y compila; tarda una hora o más.
 3. Copia `work/para_la_vita/data` a la raíz de `ux0:` e instala `build/personal/lunanights_personal.vpk`. La primera vez la Vita prepara los datos (alrededor de un minuto y medio).
 
@@ -28,7 +28,7 @@ El VPK personal lleva el motor, la lógica de tu copia traducida y los atajos de
 
 El icono, el LiveArea y la imagen de carga de `motor/vita/arte/` son arte de Touhou Luna Nights, propiedad de sus autores; la licencia MIT del repositorio no los cubre.
 
-## Estado: versión 1.2.0 (28-12-2026)
+## Estado: versión 1.2.1 (28-12-2026)
 
 - Menús, partida nueva, guardar y cargar, diálogos y las siete zonas (stage00 a stage06) funcionan en la Vita.
 - Recorrido de 156 puntos, a 444 MHz (medido el 25-12): **153 a 60 pasos/s y los otros tres a 59**. stage06 pierde fotogramas de dibujo sueltos.
